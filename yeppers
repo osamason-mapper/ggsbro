@@ -1,0 +1,3544 @@
+local repo = 'https://raw.githubusercontent.com/violin-suzutsuki/LinoriaLib/main/'
+
+local Library = loadstring(game:HttpGet(repo .. 'Library.lua'))()
+local ThemeManager = loadstring(game:HttpGet(repo .. 'addons/ThemeManager.lua'))()
+local SaveManager = loadstring(game:HttpGet(repo .. 'addons/SaveManager.lua'))()
+
+local Window = Library:CreateWindow({
+    Title = 'Reden.Hook',
+    Center = true,
+    AutoShow = true,
+    TabPadding = 8,
+    MenuFadeTime = 0.2
+})
+
+local Tabs = {
+    Combat = Window:AddTab('Combat'),
+    Visuals = Window:AddTab('Visuals'),
+    StreamProtection = Window:AddTab('Stream Protection'),
+    Settings = Window:AddTab('Settings'),
+}
+
+local VisualsGroup = Tabs.Visuals:AddRightGroupbox('Visuals')
+
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+
+-- Crosshair Variables
+local crosshairEnabled = false
+local crosshairSpinSpeed = 3.5
+local crosshairText = "Reden.Hook"
+local crosshairColor = Color3.fromRGB(255, 255, 255)
+local crosshairSize = 27.8
+local crosshairThickness = 2.3
+local crosshairGap = 8.9
+local outlineThickness = 2
+local centerDotEnabled = true
+local textOffsetY = 20
+local crosshairOffsetX = 0
+local crosshairOffsetY = -29.3
+local rainbowMode = false
+local rainbowSpeed = 2.2
+local crosshairGui = nil
+local spinConnection = nil
+local rainbowConnection = nil
+
+-- Lighting Variables
+local fullbrightEnabled = false
+local lightColorEnabled = false
+local lightColor = Color3.fromRGB(135, 206, 235)
+local originalLighting = {}
+
+-- Auto Crouch Variables
+local autoCrouchEnabled = false
+local crouchTime = 1
+local beforeRepeatDelay = 0.5
+local isAutoCrouching = false
+
+-- Speed Hack Variables
+local speedHackEnabled = false
+local speedMultiplier = 2.5
+local speedConnection = nil
+local speedRandomization = true
+local speedVariance = 0.1
+
+-- Keybind List Variables
+local keybindListEnabled = false
+local keybindListAlwaysShow = true
+local keybindListGui = nil
+local keybindUpdateConnection = nil
+local keybindCache = {}
+local keybindDragging = false
+local keybindDragStart = nil
+local keybindStartPos = nil
+
+-- ESP Variables
+local espEnabled = false
+local espBoxEnabled = true
+local espNameEnabled = true
+local espHealthEnabled = true
+local espDistanceEnabled = true
+local espTeamCheck = true
+local espBoxColor = Color3.fromRGB(255, 255, 255)
+local espNameColor = Color3.fromRGB(255, 255, 255)
+local espHealthColor = Color3.fromRGB(0, 255, 0)
+local espBoxThickness = 1
+local espTextSize = 13
+local espMaxDistance = 1000
+local espRainbow = false
+local espConnection = nil
+local espObjects = {}
+local espUpdateRate = 0.01
+local espLastUpdate = 0
+local espTeamColor = true
+local espFillBox = false
+local espFillTransparency = 0.1
+
+-- ESP Improvements
+local espWeaponEnabled = true
+local espHealthGradient = true
+local espDistanceFade = true
+local espFadeDistance = 500
+local espFilterVisible = false
+local espFilterEnemies = true
+local espFilterTeammates = false
+
+-- Aimbot Variables
+local aimbotEnabled = false
+local aimbotFOV = 150
+local aimbotSmoothing = 0.15
+local aimbotVisibleCheck = true
+local aimbotTeamCheck = true
+local aimbotTargetPart = "Head"
+local aimbotPrediction = false
+local aimbotPredictionAmount = 0.13
+local aimbotConnection = nil
+local fovCircle = nil
+local showFOV = true
+local fovColor = Color3.fromRGB(255, 255, 255)
+local fovTransparency = 0.5
+local aimbotMouseButton = "Right"
+local aimbotStickiness = 0.8
+local aimbotMaxDistance = 500
+local aimbotIgnoreDistance = false
+
+-- Triggerbot Variables
+local triggerbotEnabled = false
+local triggerbotDelayBefore = 0
+local triggerbotDelayAfter = 0
+local triggerbotMinDistance = 0.0
+local triggerbotMaxDistance = 1000.0
+local triggerbotPriority = 0
+local triggerbotConnection = nil
+
+-- Exploit Variables
+local spinbotEnabled = false
+local spinbotSpeed = 5.0
+local spinbotConnection = nil
+local noclipEnabled = false
+local noclipConnection = nil
+local godModeEnabled = false
+local godModeConnection = nil
+
+-- Chams Variables
+local chamsEnabled = false
+local chamsXRay = false
+local chamsMaterial = "ForceField"
+local chamsFillColor = Color3.fromRGB(255, 0, 255)
+local chamsOutlineColor = Color3.fromRGB(255, 255, 255)
+local chamsTransparency = 0.5
+local chamsObjects = {}
+
+
+local function getRainbowColor(offset)
+    local hue = (tick() * rainbowSpeed * 0.5 + (offset or 0)) % 1
+    return Color3.fromHSV(hue, 1, 1)
+end
+
+local function getRandomSpeedVariance()
+    if speedRandomization then
+        return (math.random() * speedVariance * 2) - speedVariance
+    end
+    return 0
+end
+
+local function getHealthGradientColor(health, maxHealth)
+    if not espHealthGradient then
+        return Color3.fromRGB(0, 255, 0)
+    end
+    local percentage = health / maxHealth
+    if percentage > 0.75 then
+        return Color3.fromRGB(0, 255, 0)
+    elseif percentage > 0.5 then
+        return Color3.fromRGB(255, 255, 0)
+    elseif percentage > 0.25 then
+        return Color3.fromRGB(255, 165, 0)
+    else
+        return Color3.fromRGB(255, 0, 0)
+    end
+end
+
+local function getDistanceFadeAlpha(distance)
+    if not espDistanceFade then return 1.0 end
+    if distance > espFadeDistance then return 0.0 end
+    return 1.0 - (distance / espFadeDistance)
+end
+
+local function isPlayerVisibleForESP(player)
+    if not espFilterVisible then return true end
+    local character = player.Character
+    if not character then return false end
+    local head = character:FindFirstChild("Head")
+    if not head then return false end
+    local origin = Camera.CFrame.Position
+    local direction = (head.Position - origin).Unit * (head.Position - origin).Magnitude
+    local rayParams = RaycastParams.new()
+    rayParams.FilterDescendantsInstances = {LocalPlayer.Character, character}
+    rayParams.FilterType = Enum.RaycastFilterType.Blacklist
+    rayParams.IgnoreWater = true
+    local result = workspace:Raycast(origin, direction, rayParams)
+    return result == nil or result.Instance:IsDescendantOf(character)
+end
+
+local function shouldShowESP(player)
+    if player == LocalPlayer then return false end
+    if not player.Character then return false end
+    local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then return false end
+    if espFilterEnemies and player.Team == LocalPlayer.Team then
+        return false
+    end
+    if espFilterTeammates and player.Team ~= LocalPlayer.Team then
+        return false
+    end
+    if not isPlayerVisibleForESP(player) then
+        return false
+    end
+    return true
+end
+
+local function createESP(player)
+    if espObjects[player] then
+        return
+    end
+    
+    local drawings = {
+        box = Drawing.new("Square"),
+        boxFill = Drawing.new("Square"),
+        name = Drawing.new("Text"),
+        health = Drawing.new("Text"),
+        distance = Drawing.new("Text"),
+        healthBar = Drawing.new("Square"),
+        healthBarOutline = Drawing.new("Square"),
+        weapon = Drawing.new("Text")
+    }
+    
+    drawings.box.Thickness = espBoxThickness
+    drawings.box.Filled = false
+    drawings.box.Color = espBoxColor
+    drawings.box.Visible = false
+    drawings.box.ZIndex = 2
+    
+    drawings.boxFill.Filled = true
+    drawings.boxFill.Color = espBoxColor
+    drawings.boxFill.Transparency = espFillTransparency
+    drawings.boxFill.Visible = false
+    drawings.boxFill.ZIndex = 1
+    
+    drawings.name.Size = espTextSize
+    drawings.name.Color = espNameColor
+    drawings.name.Center = true
+    drawings.name.Outline = true
+    drawings.name.Visible = false
+    drawings.name.ZIndex = 3
+    drawings.name.Font = 2
+    
+    drawings.health.Size = espTextSize - 1
+    drawings.health.Color = espHealthColor
+    drawings.health.Center = true
+    drawings.health.Outline = true
+    drawings.health.Visible = false
+    drawings.health.ZIndex = 3
+    drawings.health.Font = 2
+    
+    drawings.distance.Size = espTextSize - 2
+    drawings.distance.Color = Color3.fromRGB(200, 200, 200)
+    drawings.distance.Center = true
+    drawings.distance.Outline = true
+    drawings.distance.Visible = false
+    drawings.distance.ZIndex = 3
+    drawings.distance.Font = 2
+    
+    drawings.weapon.Size = espTextSize - 1
+    drawings.weapon.Color = Color3.fromRGB(200, 200, 200)
+    drawings.weapon.Center = true
+    drawings.weapon.Outline = true
+    drawings.weapon.Visible = false
+    drawings.weapon.ZIndex = 3
+    drawings.weapon.Font = 2
+    
+    drawings.healthBarOutline.Thickness = 1
+    drawings.healthBarOutline.Filled = true
+    drawings.healthBarOutline.Color = Color3.fromRGB(0, 0, 0)
+    drawings.healthBarOutline.Visible = false
+    drawings.healthBarOutline.ZIndex = 2
+    
+    drawings.healthBar.Filled = true
+    drawings.healthBar.Color = Color3.fromRGB(0, 255, 0)
+    drawings.healthBar.Visible = false
+    drawings.healthBar.ZIndex = 3
+    
+    espObjects[player] = drawings
+end
+
+local function removeESP(player)
+    local drawings = espObjects[player]
+    if drawings then
+        for _, drawing in pairs(drawings) do
+            drawing:Remove()
+        end
+        espObjects[player] = nil
+    end
+end
+
+local function updateESP()
+    if not espEnabled then return end
+    
+    local currentTime = tick()
+    if currentTime - espLastUpdate < espUpdateRate then
+        return
+    end
+    espLastUpdate = currentTime
+    
+    for player, drawings in pairs(espObjects) do
+        local success = pcall(function()
+            if not shouldShowESP(player) then
+                for _, drawing in pairs(drawings) do
+                    drawing.Visible = false
+                end
+                return
+            end
+            
+            if not player or not player.Parent or player == LocalPlayer then
+                for _, drawing in pairs(drawings) do
+                    drawing.Visible = false
+                end
+                return
+            end
+            
+            if espTeamCheck and player.Team == LocalPlayer.Team then
+                for _, drawing in pairs(drawings) do
+                    drawing.Visible = false
+                end
+                return
+            end
+            
+            local character = player.Character
+            if not character then
+                for _, drawing in pairs(drawings) do
+                    drawing.Visible = false
+                end
+                return
+            end
+            
+            local humanoid = character:FindFirstChildOfClass("Humanoid")
+            local rootPart = character:FindFirstChild("HumanoidRootPart") or character:FindFirstChild("Torso")
+            
+            if not humanoid or not rootPart or humanoid.Health <= 0 then
+                for _, drawing in pairs(drawings) do
+                    drawing.Visible = false
+                end
+                return
+            end
+            
+            local distance = (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")) and
+                (LocalPlayer.Character.HumanoidRootPart.Position - rootPart.Position).Magnitude or math.huge
+            
+            if distance > espMaxDistance then
+                for _, drawing in pairs(drawings) do
+                    drawing.Visible = false
+                end
+                return
+            end
+            
+            local fadeAlpha = getDistanceFadeAlpha(distance)
+            if fadeAlpha <= 0 then
+                for _, drawing in pairs(drawings) do
+                    drawing.Visible = false
+                end
+                return
+            end
+            
+            local head = character:FindFirstChild("Head")
+            if not head then
+                for _, drawing in pairs(drawings) do
+                    drawing.Visible = false
+                end
+                return
+            end
+            
+            local headPos = head.Position + Vector3.new(0, head.Size.Y / 2, 0)
+            local legPos = rootPart.Position - Vector3.new(0, rootPart.Size.Y + 1, 0)
+            
+            local headScreen, headOnScreen = Camera:WorldToViewportPoint(headPos)
+            local legScreen, legOnScreen = Camera:WorldToViewportPoint(legPos)
+            
+            if not headOnScreen and not legOnScreen then
+                for _, drawing in pairs(drawings) do
+                    drawing.Visible = false
+                end
+                return
+            end
+            
+            local height = math.abs(headScreen.Y - legScreen.Y)
+            local width = height / 2
+            local boxX = (headScreen.X + legScreen.X) / 2 - width / 2
+            local boxY = math.min(headScreen.Y, legScreen.Y)
+            
+            local boxColor = espBoxColor
+            if espRainbow then
+                boxColor = getRainbowColor(player.UserId % 10)
+            elseif espTeamColor and player.Team then
+                boxColor = player.Team.TeamColor.Color
+            end
+            
+            boxColor = Color3.new(
+                boxColor.R * fadeAlpha,
+                boxColor.G * fadeAlpha,
+                boxColor.B * fadeAlpha
+            )
+            
+            if espBoxEnabled then
+                drawings.box.Size = Vector2.new(width, height)
+                drawings.box.Position = Vector2.new(boxX, boxY)
+                drawings.box.Color = boxColor
+                drawings.box.Thickness = espBoxThickness
+                drawings.box.Visible = true
+                
+                if espFillBox then
+                    drawings.boxFill.Size = Vector2.new(width, height)
+                    drawings.boxFill.Position = Vector2.new(boxX, boxY)
+                    drawings.boxFill.Color = boxColor
+                    drawings.boxFill.Transparency = espFillTransparency
+                    drawings.boxFill.Visible = true
+                else
+                    drawings.boxFill.Visible = false
+                end
+            else
+                drawings.box.Visible = false
+                drawings.boxFill.Visible = false
+            end
+            
+            if espNameEnabled then
+                local displayName = player.DisplayName
+                if #displayName > 15 then
+                    displayName = displayName:sub(1, 15) .. "..."
+                end
+                local nameColor = espRainbow and getRainbowColor(player.UserId % 10) or espNameColor
+                nameColor = Color3.new(nameColor.R * fadeAlpha, nameColor.G * fadeAlpha, nameColor.B * fadeAlpha)
+                
+                drawings.name.Text = displayName
+                drawings.name.Position = Vector2.new(boxX + width / 2, boxY - 16)
+                drawings.name.Color = nameColor
+                drawings.name.Size = espTextSize
+                drawings.name.Visible = true
+            else
+                drawings.name.Visible = false
+            end
+            
+            if espHealthEnabled then
+                local health = math.floor(humanoid.Health)
+                local maxHealth = math.floor(humanoid.MaxHealth)
+                local healthColor = getHealthGradientColor(health, maxHealth)
+                healthColor = Color3.new(healthColor.R * fadeAlpha, healthColor.G * fadeAlpha, healthColor.B * fadeAlpha)
+                
+                drawings.health.Text = tostring(health) .. " HP"
+                drawings.health.Position = Vector2.new(boxX + width / 2, boxY + height + 2)
+                drawings.health.Color = healthColor
+                drawings.health.Size = espTextSize - 1
+                drawings.health.Visible = true
+                
+                local healthBarWidth = 3
+                local healthBarHeight = height * (health / maxHealth)
+                
+                drawings.healthBarOutline.Size = Vector2.new(healthBarWidth + 2, height + 2)
+                drawings.healthBarOutline.Position = Vector2.new(boxX - healthBarWidth - 3, boxY - 1)
+                drawings.healthBarOutline.Visible = true
+                
+                drawings.healthBar.Size = Vector2.new(healthBarWidth, healthBarHeight)
+                drawings.healthBar.Position = Vector2.new(boxX - healthBarWidth - 2, boxY + height - healthBarHeight)
+                drawings.healthBar.Color = healthColor
+                drawings.healthBar.Visible = true
+            else
+                drawings.health.Visible = false
+                drawings.healthBar.Visible = false
+                drawings.healthBarOutline.Visible = false
+            end
+            
+            if espWeaponEnabled then
+                local tool = character:FindFirstChildOfClass("Tool")
+                local weaponName = "None"
+                if tool then
+                    weaponName = tool.Name
+                end
+                
+                local weaponColor = Color3.new(0.78 * fadeAlpha, 0.78 * fadeAlpha, 0.78 * fadeAlpha)
+                drawings.weapon.Text = weaponName
+                drawings.weapon.Position = Vector2.new(boxX + width / 2, boxY + height + 35)
+                drawings.weapon.Color = weaponColor
+                drawings.weapon.Visible = true
+            else
+                if drawings.weapon then
+                    drawings.weapon.Visible = false
+                end
+            end
+            
+            if espDistanceEnabled then
+                local distColor = Color3.new(0.78 * fadeAlpha, 0.78 * fadeAlpha, 0.78 * fadeAlpha)
+                drawings.distance.Text = math.floor(distance) .. "m"
+                drawings.distance.Position = Vector2.new(boxX + width / 2, boxY + height + 18)
+                drawings.distance.Color = distColor
+                drawings.distance.Size = espTextSize - 2
+                drawings.distance.Visible = true
+            else
+                drawings.distance.Visible = false
+            end
+            
+        end)
+        
+        if not success then
+            for _, drawing in pairs(drawings) do
+                drawing.Visible = false
+            end
+        end
+    end
+end
+
+local function startESP()
+    for player, _ in pairs(espObjects) do
+        removeESP(player)
+    end
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            createESP(player)
+        end
+    end
+    
+    Players.PlayerAdded:Connect(function(player)
+        if espEnabled and player ~= LocalPlayer then
+            task.wait(0.1)
+            createESP(player)
+        end
+    end)
+    
+    Players.PlayerRemoving:Connect(function(player)
+        removeESP(player)
+    end)
+    
+    if espConnection then
+        espConnection:Disconnect()
+    end
+    
+    espConnection = RunService.RenderStepped:Connect(updateESP)
+end
+
+local function stopESP()
+    if espConnection then
+        espConnection:Disconnect()
+        espConnection = nil
+    end
+    
+    for player, _ in pairs(espObjects) do
+        removeESP(player)
+    end
+end
+
+local function createFOVCircle()
+    if fovCircle then
+        fovCircle:Remove()
+        fovCircle = nil
+    end
+    
+    if not showFOV then return end
+    
+    local circle = Drawing.new("Circle")
+    circle.Transparency = fovTransparency
+    circle.Thickness = 2
+    circle.Color = fovColor
+    circle.NumSides = 64
+    circle.Radius = aimbotFOV
+    circle.Filled = false
+    circle.Visible = aimbotEnabled and showFOV
+    circle.ZIndex = 999
+    
+    fovCircle = circle
+end
+
+local function updateFOVCircle()
+    if fovCircle then
+        fovCircle.Position = UserInputService:GetMouseLocation()
+        fovCircle.Radius = aimbotFOV
+        fovCircle.Color = fovColor
+        fovCircle.Transparency = fovTransparency
+        fovCircle.Visible = aimbotEnabled and showFOV
+    end
+end
+
+local function isPlayerVisible(player)
+    if not aimbotVisibleCheck then return true end
+    
+    local character = player.Character
+    if not character then return false end
+    
+    local targetPart = character:FindFirstChild(aimbotTargetPart)
+    if not targetPart then return false end
+    
+    local origin = Camera.CFrame.Position
+    local direction = (targetPart.Position - origin).Unit * (targetPart.Position - origin).Magnitude
+    
+    local rayParams = RaycastParams.new()
+    rayParams.FilterDescendantsInstances = {LocalPlayer.Character, character}
+    rayParams.FilterType = Enum.RaycastFilterType.Blacklist
+    rayParams.IgnoreWater = true
+    
+    local result = workspace:Raycast(origin, direction, rayParams)
+    
+    return result == nil or result.Instance:IsDescendantOf(character)
+end
+
+local function getClosestPlayerInFOV()
+    local closestPlayer = nil
+    local shortestDistance = aimbotFOV
+    local mousePos = UserInputService:GetMouseLocation()
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            if aimbotTeamCheck and player.Team == LocalPlayer.Team then
+                continue
+            end
+            
+            local character = player.Character
+            if character then
+                local humanoid = character:FindFirstChildOfClass("Humanoid")
+                if humanoid and humanoid.Health > 0 then
+                    local targetPart = character:FindFirstChild(aimbotTargetPart)
+                    if targetPart then
+                        if not aimbotIgnoreDistance then
+                            local distance = (LocalPlayer.Character.HumanoidRootPart.Position - targetPart.Position).Magnitude
+                            if distance > aimbotMaxDistance then
+                                continue
+                            end
+                        end
+                        
+                        local screenPos, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
+                        if onScreen then
+                            local distanceFromMouse = (Vector2.new(screenPos.X, screenPos.Y) - mousePos).Magnitude
+                            
+                            if distanceFromMouse < shortestDistance then
+                                if isPlayerVisible(player) then
+                                    closestPlayer = player
+                                    shortestDistance = distanceFromMouse
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    
+    return closestPlayer
+end
+
+local function smoothAim(targetPos)
+    local mousePos = UserInputService:GetMouseLocation()
+    local targetScreenPos = Camera:WorldToViewportPoint(targetPos)
+    local targetVector = Vector2.new(targetScreenPos.X, targetScreenPos.Y)
+    
+    local delta = targetVector - mousePos
+    local smoothDelta = delta * aimbotSmoothing * aimbotStickiness
+    
+    local randomOffset = Vector2.new(
+        (math.random() - 0.5) * 0.5,
+        (math.random() - 0.5) * 0.5
+    )
+    
+    local finalPos = mousePos + smoothDelta + randomOffset
+    
+    mousemoverel((finalPos - mousePos).X, (finalPos - mousePos).Y)
+end
+
+local function aimbotLoop()
+    if not aimbotEnabled then return end
+    
+    local mouseHeld = false
+    if aimbotMouseButton == "Right" then
+        mouseHeld = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+    elseif aimbotMouseButton == "Left" then
+        mouseHeld = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+    end
+    
+    if not mouseHeld then return end
+    
+    local target = getClosestPlayerInFOV()
+    if target then
+        local character = target.Character
+        if character then
+            local targetPart = character:FindFirstChild(aimbotTargetPart)
+            if targetPart then
+                local aimPosition = targetPart.Position
+                
+                if aimbotPrediction and targetPart:IsA("BasePart") then
+                    local velocity = targetPart.AssemblyVelocity
+                    aimPosition = aimPosition + (velocity * aimbotPredictionAmount)
+                end
+                
+                smoothAim(aimPosition)
+            end
+        end
+    end
+end
+
+local function startAimbot()
+    if aimbotConnection then
+        aimbotConnection:Disconnect()
+    end
+    
+    createFOVCircle()
+    
+    aimbotConnection = RunService.RenderStepped:Connect(function()
+        updateFOVCircle()
+        aimbotLoop()
+    end)
+end
+
+local function stopAimbot()
+    if aimbotConnection then
+        aimbotConnection:Disconnect()
+        aimbotConnection = nil
+    end
+    
+    if fovCircle then
+        fovCircle:Remove()
+        fovCircle = nil
+    end
+end
+
+local function getTargetForTriggerbot()
+    local closestPlayer = nil
+    local shortestDistance = math.huge
+    local weakestPlayer = nil
+    local lowestHealth = math.huge
+    local strongestPlayer = nil
+    local highestHealth = 0
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+            local rootPart = player.Character:FindFirstChild("HumanoidRootPart")
+            
+            if humanoid and rootPart and humanoid.Health > 0 then
+                local distance = (LocalPlayer.Character.HumanoidRootPart.Position - rootPart.Position).Magnitude
+                
+                if distance >= triggerbotMinDistance and distance <= triggerbotMaxDistance then
+                    if distance < shortestDistance then
+                        closestPlayer = player
+                        shortestDistance = distance
+                    end
+                    
+                    if humanoid.Health < lowestHealth then
+                        weakestPlayer = player
+                        lowestHealth = humanoid.Health
+                    end
+                    
+                    if humanoid.Health > highestHealth then
+                        strongestPlayer = player
+                        highestHealth = humanoid.Health
+                    end
+                end
+            end
+        end
+    end
+    
+    if triggerbotPriority == 0 then
+        return closestPlayer
+    elseif triggerbotPriority == 1 then
+        return weakestPlayer
+    else
+        return strongestPlayer
+    end
+end
+
+local function triggerbotLoop()
+    if not triggerbotEnabled then return end
+    
+    local target = getTargetForTriggerbot()
+    if target and target.Character then
+        local head = target.Character:FindFirstChild("Head")
+        if head then
+            local mousePos = UserInputService:GetMouseLocation()
+            local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
+            
+            if onScreen then
+                local distanceFromMouse = (Vector2.new(screenPos.X, screenPos.Y) - mousePos).Magnitude
+                
+                if distanceFromMouse < 50 then
+                    if triggerbotDelayBefore > 0 then
+                        task.wait(triggerbotDelayBefore / 1000)
+                    end
+                    
+                    mouse1click()
+                    
+                    if triggerbotDelayAfter > 0 then
+                        task.wait(triggerbotDelayAfter / 1000)
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function startTriggerbot()
+    if triggerbotConnection then
+        triggerbotConnection:Disconnect()
+    end
+    triggerbotConnection = RunService.RenderStepped:Connect(triggerbotLoop)
+end
+
+local function stopTriggerbot()
+    if triggerbotConnection then
+        triggerbotConnection:Disconnect()
+        triggerbotConnection = nil
+    end
+end
+
+local function spinbotLoop()
+    if spinbotEnabled and LocalPlayer.Character then
+        local humanoidRootPart = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if humanoidRootPart then
+            local currentCFrame = humanoidRootPart.CFrame
+            local rotation = CFrame.Angles(0, math.rad(spinbotSpeed * tick()), 0)
+            humanoidRootPart.CFrame = currentCFrame * rotation
+        end
+    end
+end
+
+local function noclipLoop()
+    if noclipEnabled and LocalPlayer.Character then
+        for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide then
+                part.CanCollide = false
+            end
+        end
+    end
+end
+
+local function godModeLoop()
+    if godModeEnabled and LocalPlayer.Character then
+        local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            humanoid.Health = humanoid.MaxHealth
+        end
+    end
+end
+
+local function applyChams(player)
+    if not player or not player.Character then return end
+    
+    if chamsObjects[player] then
+        for _, obj in pairs(chamsObjects[player]) do
+            obj:Destroy()
+        end
+        chamsObjects[player] = nil
+    end
+    
+    if not chamsEnabled then return end
+    
+    local highlight = Instance.new("Highlight")
+    highlight.FillColor = chamsFillColor
+    highlight.OutlineColor = chamsOutlineColor
+    highlight.FillTransparency = chamsTransparency
+    highlight.OutlineTransparency = 0
+    highlight.Enabled = true
+    
+    if chamsXRay then
+        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    else
+        highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+    end
+    
+    highlight.Adornee = player.Character
+    highlight.Parent = player.Character
+    
+    for _, part in pairs(player.Character:GetDescendants()) do
+        if part:IsA("BasePart") and part.Material then
+            part.Material = Enum.Material[chamsMaterial] or Enum.Material.ForceField
+        end
+    end
+    
+    chamsObjects[player] = {highlight}
+end
+
+local function removeChams(player)
+    if chamsObjects[player] then
+        for _, obj in pairs(chamsObjects[player]) do
+            obj:Destroy()
+        end
+        chamsObjects[player] = nil
+    end
+end
+
+
+local function applySpeedHack()
+    if speedConnection then
+        speedConnection:Disconnect()
+    end
+    
+    local character = LocalPlayer.Character
+    if not character then return end
+    
+    local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character:FindFirstChild("Humanoid")
+    if not humanoidRootPart or not humanoid then return end
+    
+    speedConnection = RunService.Heartbeat:Connect(function(deltaTime)
+        if speedHackEnabled and character.Parent and humanoidRootPart and humanoid then
+            if humanoid.MoveDirection.Magnitude > 0 then
+                local variance = 1 + getRandomSpeedVariance()
+                local moveDirection = humanoid.MoveDirection
+                
+                local baseSpeed = 16
+                local boostedSpeed = baseSpeed * speedMultiplier * variance
+                local speedIncrease = (boostedSpeed - baseSpeed) * deltaTime * 1.5
+                
+                humanoidRootPart.CFrame = humanoidRootPart.CFrame + (moveDirection * speedIncrease)
+            end
+        end
+    end)
+end
+
+local function disableSpeedHack()
+    if speedConnection then
+        speedConnection:Disconnect()
+        speedConnection = nil
+    end
+end
+
+local function onCharacterAdded(character)
+    if speedConnection then
+        speedConnection:Disconnect()
+        speedConnection = nil
+    end
+    
+    if speedHackEnabled then
+        task.wait(0.5)
+        applySpeedHack()
+    end
+end
+
+LocalPlayer.CharacterAdded:Connect(onCharacterAdded)
+
+if LocalPlayer.Character then
+    onCharacterAdded(LocalPlayer.Character)
+end
+
+local function toggleFullbright(enabled)
+    if enabled then
+        if not originalLighting.brightness then
+            originalLighting.brightness = Lighting.Brightness
+            originalLighting.ambient = Lighting.Ambient
+        end
+        
+        Lighting.Brightness = 2
+        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+        Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+    else
+        if originalLighting.brightness then
+            Lighting.Brightness = originalLighting.brightness
+            Lighting.Ambient = originalLighting.ambient
+        end
+    end
+end
+
+local function toggleNoFog(enabled)
+    if enabled then
+        if not originalLighting.fogEnd then
+            originalLighting.fogEnd = Lighting.FogEnd
+            originalLighting.fogStart = Lighting.FogStart
+        end
+        Lighting.FogEnd = 100000
+        Lighting.FogStart = 0
+    else
+        if originalLighting.fogEnd then
+            Lighting.FogEnd = originalLighting.fogEnd
+            Lighting.FogStart = originalLighting.fogStart
+        end
+    end
+end
+
+local function changeLightColor(enabled)
+    if enabled then
+        if not originalLighting.lightColor then
+            originalLighting.lightColor = {
+                ambient = Lighting.Ambient,
+                outdoorAmbient = Lighting.OutdoorAmbient,
+                colorShift_Bottom = Lighting.ColorShift_Bottom,
+                colorShift_Top = Lighting.ColorShift_Top
+            }
+        end
+        
+        Lighting.Ambient = lightColor
+        Lighting.OutdoorAmbient = lightColor
+        Lighting.ColorShift_Bottom = lightColor
+        Lighting.ColorShift_Top = lightColor
+    else
+        if originalLighting.lightColor then
+            Lighting.Ambient = originalLighting.lightColor.ambient
+            Lighting.OutdoorAmbient = originalLighting.lightColor.outdoorAmbient
+            Lighting.ColorShift_Bottom = originalLighting.lightColor.colorShift_Bottom
+            Lighting.ColorShift_Top = originalLighting.lightColor.colorShift_Top
+        end
+    end
+end
+
+local function updateLightColor()
+    if lightColorEnabled then
+        Lighting.Ambient = lightColor
+        Lighting.OutdoorAmbient = lightColor
+        Lighting.ColorShift_Bottom = lightColor
+        Lighting.ColorShift_Top = lightColor
+    end
+end
+
+local function sendKeyPress(key)
+    VirtualInputManager:SendKeyEvent(true, key, false, game)
+end
+
+local function sendKeyRelease(key)
+    VirtualInputManager:SendKeyEvent(false, key, false, game)
+end
+
+local function autoCrouchLoop()
+    while isAutoCrouching do
+        sendKeyPress(Enum.KeyCode.C)
+        task.wait(crouchTime)
+        sendKeyRelease(Enum.KeyCode.C)
+        task.wait(beforeRepeatDelay)
+    end
+end
+
+local function startAutoCrouch()
+    if not isAutoCrouching then
+        isAutoCrouching = true
+        task.spawn(autoCrouchLoop)
+    end
+end
+
+local function stopAutoCrouch()
+    if isAutoCrouching then
+        isAutoCrouching = false
+        sendKeyRelease(Enum.KeyCode.C)
+    end
+end
+
+local function updateKeybindCache()
+    local newCache = {}
+    
+    if keybindListAlwaysShow or isAutoCrouching then
+        newCache["AutoCrouch"] = {
+            name = "Auto Crouch",
+            key = Options.AutoCrouchKeybind and Options.AutoCrouchKeybind.Value or "B",
+            active = isAutoCrouching
+        }
+    end
+    
+    if keybindListAlwaysShow or speedHackEnabled then
+        newCache["SpeedHack"] = {
+            name = "Speed Hack",
+            key = Options.SpeedHackKeybind and Options.SpeedHackKeybind.Value or "V",
+            active = speedHackEnabled
+        }
+    end
+    
+    if keybindListAlwaysShow or aimbotEnabled then
+        newCache["Aimbot"] = {
+            name = "Aimbot",
+            key = Options.AimbotKeybind and Options.AimbotKeybind.Value or "X",
+            active = aimbotEnabled
+        }
+    end
+    
+    if keybindListAlwaysShow or espEnabled then
+        newCache["ESP"] = {
+            name = "ESP",
+            key = Options.ESPKeybind and Options.ESPKeybind.Value or "Z",
+            active = espEnabled
+        }
+    end
+    
+    local changed = false
+    for k, v in pairs(newCache) do
+        if not keybindCache[k] or keybindCache[k].key ~= v.key or keybindCache[k].active ~= v.active then
+            changed = true
+            break
+        end
+    end
+    
+    for k in pairs(keybindCache) do
+        if not newCache[k] then
+            changed = true
+            break
+        end
+    end
+    
+    if changed then
+        keybindCache = newCache
+        return true
+    end
+    return false
+end
+
+local function createKeybindList()
+    if keybindListGui then
+        keybindListGui:Destroy()
+        keybindListGui = nil
+    end
+    
+    if keybindUpdateConnection then
+        keybindUpdateConnection:Disconnect()
+        keybindUpdateConnection = nil
+    end
+    
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "KeybindList"
+    screenGui.ResetOnSpawn = false
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    
+    if gethui then
+        screenGui.Parent = gethui()
+    elseif syn and syn.protect_gui then
+        syn.protect_gui(screenGui)
+        screenGui.Parent = game:GetService("CoreGui")
+    else
+        screenGui.Parent = game:GetService("CoreGui")
+    end
+    
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "MainFrame"
+    mainFrame.Size = UDim2.new(0, 200, 0, 100)
+    mainFrame.Position = UDim2.new(1, -220, 0.5, -50)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    mainFrame.BorderColor3 = Color3.fromRGB(60, 60, 60)
+    mainFrame.BorderSizePixel = 1
+    mainFrame.Parent = screenGui
+    
+    Library:AddToRegistry(mainFrame, {
+        BackgroundColor3 = "BackgroundColor"
+    })
+    
+    local accentLine = Instance.new("Frame")
+    accentLine.Size = UDim2.new(1, 0, 0, 2)
+    accentLine.Position = UDim2.new(0, 0, 0, 0)
+    accentLine.BackgroundColor3 = Library.AccentColor
+    accentLine.BorderSizePixel = 0
+    accentLine.Parent = mainFrame
+    
+    Library:AddToRegistry(accentLine, {
+        BackgroundColor3 = "AccentColor"
+    })
+    
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Size = UDim2.new(1, 0, 0, 22)
+    titleLabel.Position = UDim2.new(0, 0, 0, 2)
+    titleLabel.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    titleLabel.BorderSizePixel = 0
+    titleLabel.Text = "Keybinds"
+    titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    titleLabel.Font = Enum.Font.Code
+    titleLabel.TextSize = 14
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Center
+    titleLabel.Parent = mainFrame
+    
+    Library:AddToRegistry(titleLabel, {
+        BackgroundColor3 = "BackgroundColor",
+        TextColor3 = "FontColor"
+    })
+    
+    titleLabel.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            keybindDragging = true
+            keybindDragStart = input.Position
+            keybindStartPos = mainFrame.Position
+        end
+    end)
+    
+    titleLabel.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            keybindDragging = false
+        end
+    end)
+    
+    game:GetService("UserInputService").InputChanged:Connect(function(input)
+        if keybindDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - keybindDragStart
+            mainFrame.Position = UDim2.new(
+                keybindStartPos.X.Scale,
+                keybindStartPos.X.Offset + delta.X,
+                keybindStartPos.Y.Scale,
+                keybindStartPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+    
+    local container = Instance.new("Frame")
+    container.Name = "Container"
+    container.Size = UDim2.new(1, -16, 1, -32)
+    container.Position = UDim2.new(0, 8, 0, 28)
+    container.BackgroundTransparency = 1
+    container.Parent = mainFrame
+    
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Padding = UDim.new(0, 6)
+    listLayout.Parent = container
+    
+    keybindListGui = screenGui
+    
+    local function updateKeybindList()
+        if not keybindListEnabled then
+            screenGui.Enabled = false
+            return
+        end
+        
+        if not updateKeybindCache() then
+            return
+        end
+        
+        for _, child in pairs(container:GetChildren()) do
+            if child:IsA("Frame") then
+                child:Destroy()
+            end
+        end
+        
+        for _, keybind in pairs(keybindCache) do
+            local keybindFrame = Instance.new("Frame")
+            keybindFrame.Size = UDim2.new(1, 0, 0, 18)
+            keybindFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+            keybindFrame.BorderSizePixel = 0
+            keybindFrame.Parent = container
+            
+            Library:AddToRegistry(keybindFrame, {
+                BackgroundColor3 = "BackgroundColor"
+            })
+            
+            if keybind.active then
+                local activeAccent = Instance.new("Frame")
+                activeAccent.Size = UDim2.new(0, 2, 1, 0)
+                activeAccent.Position = UDim2.new(0, 0, 0, 0)
+                activeAccent.BackgroundColor3 = Library.AccentColor
+                activeAccent.BorderSizePixel = 0
+                activeAccent.Parent = keybindFrame
+                
+                Library:AddToRegistry(activeAccent, {
+                    BackgroundColor3 = "AccentColor"
+                })
+            end
+            
+            local nameLabel = Instance.new("TextLabel")
+            nameLabel.Size = UDim2.new(0.55, 0, 1, 0)
+            nameLabel.Position = UDim2.new(0, 6, 0, 0)
+            nameLabel.BackgroundTransparency = 1
+            nameLabel.Text = keybind.name
+            nameLabel.TextColor3 = keybind.active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 180)
+            nameLabel.Font = Enum.Font.Code
+            nameLabel.TextSize = 13
+            nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+            nameLabel.Parent = keybindFrame
+            
+            Library:AddToRegistry(nameLabel, {
+                TextColor3 = "FontColor"
+            })
+            
+            local keyLabel = Instance.new("TextLabel")
+            keyLabel.Size = UDim2.new(0.4, 0, 1, 0)
+            keyLabel.Position = UDim2.new(0.55, 0, 0, 0)
+            keyLabel.BackgroundTransparency = 1
+            keyLabel.Text = "[" .. keybind.key .. "]"
+            keyLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
+            keyLabel.Font = Enum.Font.Code
+            keyLabel.TextSize = 13
+            keyLabel.TextXAlignment = Enum.TextXAlignment.Right
+            keyLabel.Parent = keybindFrame
+            
+            Library:AddToRegistry(keyLabel, {
+                TextColor3 = "FontColor"
+            })
+            
+            local padding = Instance.new("UIPadding")
+            padding.PaddingRight = UDim.new(0, 6)
+            padding.Parent = keyLabel
+        end
+        
+        local count = 0
+        for _ in pairs(keybindCache) do count = count + 1 end
+        local contentHeight = 30 + (count * 24)
+        mainFrame.Size = UDim2.new(0, 200, 0, math.max(contentHeight, 50))
+        
+        screenGui.Enabled = true
+    end
+    
+    keybindUpdateConnection = RunService.RenderStepped:Connect(function()
+        if keybindListEnabled then
+            updateKeybindList()
+        end
+    end)
+    
+    updateKeybindList()
+end
+
+local function createCrosshair()
+    if crosshairGui then
+        crosshairGui:Destroy()
+        crosshairGui = nil
+    end
+    
+    if spinConnection then
+        spinConnection:Disconnect()
+        spinConnection = nil
+    end
+    
+    if rainbowConnection then
+        rainbowConnection:Disconnect()
+        rainbowConnection = nil
+    end
+    
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "CrosshairGui"
+    screenGui.ResetOnSpawn = false
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    
+    if gethui then
+        screenGui.Parent = gethui()
+    elseif syn and syn.protect_gui then
+        syn.protect_gui(screenGui)
+        screenGui.Parent = game:GetService("CoreGui")
+    else
+        screenGui.Parent = game:GetService("CoreGui")
+    end
+    
+    local crosshairFrame = Instance.new("Frame")
+    crosshairFrame.Name = "CrosshairFrame"
+    crosshairFrame.Size = UDim2.new(0, 100, 0, 100)
+    crosshairFrame.Position = UDim2.new(0.5, crosshairOffsetX, 0.5, crosshairOffsetY)
+    crosshairFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+    crosshairFrame.BackgroundTransparency = 1
+    crosshairFrame.Parent = screenGui
+    
+    local function createLineWithOutline(size, position, isVertical)
+        local container = Instance.new("Frame")
+        container.Size = size
+        container.Position = position
+        container.BackgroundTransparency = 1
+        container.Parent = crosshairFrame
+
+        local outline = Instance.new("Frame")
+        local outlineOffset = outlineThickness
+        if isVertical then
+            outline.Size = UDim2.new(1, outlineOffset * 2, 1, outlineOffset * 2)
+            outline.Position = UDim2.new(0, -outlineOffset, 0, -outlineOffset)
+        else
+            outline.Size = UDim2.new(1, outlineOffset * 2, 1, outlineOffset * 2)
+            outline.Position = UDim2.new(0, -outlineOffset, 0, -outlineOffset)
+        end
+        outline.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        outline.BorderSizePixel = 0
+        outline.ZIndex = 1
+        outline.Name = "Outline"
+        outline.Parent = container
+        
+        local line = Instance.new("Frame")
+        line.Size = UDim2.new(1, 0, 1, 0)
+        line.Position = UDim2.new(0, 0, 0, 0)
+        line.BackgroundColor3 = crosshairColor
+        line.BorderSizePixel = 0
+        line.ZIndex = 2
+        line.Name = "MainLine"
+        line.Parent = container
+        
+        return container
+    end
+
+    local halfSize = crosshairSize / 2
+    local halfThickness = crosshairThickness / 2
+    local halfGap = crosshairGap / 2
+    
+    createLineWithOutline(
+        UDim2.new(0, halfSize - halfGap, 0, crosshairThickness),
+        UDim2.new(0.5, -halfSize, 0.5, -halfThickness),
+        false
+    )
+    
+    createLineWithOutline(
+        UDim2.new(0, halfSize - halfGap, 0, crosshairThickness),
+        UDim2.new(0.5, halfGap, 0.5, -halfThickness),
+        false
+    )
+    
+    createLineWithOutline(
+        UDim2.new(0, crosshairThickness, 0, halfSize - halfGap),
+        UDim2.new(0.5, -halfThickness, 0.5, -halfSize),
+        true
+    )
+    
+    createLineWithOutline(
+        UDim2.new(0, crosshairThickness, 0, halfSize - halfGap),
+        UDim2.new(0.5, -halfThickness, 0.5, halfGap),
+        true
+    )
+    
+    if centerDotEnabled then
+        local dotSize = 4
+        local dotContainer = Instance.new("Frame")
+        dotContainer.Size = UDim2.new(0, dotSize + (outlineThickness * 2), 0, dotSize + (outlineThickness * 2))
+        dotContainer.Position = UDim2.new(0.5, -(dotSize + (outlineThickness * 2))/2, 0.5, -(dotSize + (outlineThickness * 2))/2)
+        dotContainer.BackgroundTransparency = 1
+        dotContainer.Parent = crosshairFrame
+        
+        local dotOutline = Instance.new("Frame")
+        dotOutline.Size = UDim2.new(0, dotSize + (outlineThickness * 2), 0, dotSize + (outlineThickness * 2))
+        dotOutline.Position = UDim2.new(0, 0, 0, 0)
+        dotOutline.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        dotOutline.BorderSizePixel = 0
+        dotOutline.ZIndex = 1
+        dotOutline.Name = "DotOutline"
+        dotOutline.Parent = dotContainer
+        
+        local outlineCorner = Instance.new("UICorner")
+        outlineCorner.CornerRadius = UDim.new(1, 0)
+        outlineCorner.Parent = dotOutline
+        
+        local centerDot = Instance.new("Frame")
+        centerDot.Size = UDim2.new(0, dotSize, 0, dotSize)
+        centerDot.Position = UDim2.new(0, outlineThickness, 0, outlineThickness)
+        centerDot.BackgroundColor3 = crosshairColor
+        centerDot.BorderSizePixel = 0
+        centerDot.ZIndex = 2
+        centerDot.Name = "CenterDot"
+        centerDot.Parent = dotContainer
+        
+        local centerCorner = Instance.new("UICorner")
+        centerCorner.CornerRadius = UDim.new(1, 0)
+        centerCorner.Parent = centerDot
+    end
+    
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Size = UDim2.new(0, 200, 0, 20)
+    textLabel.Position = UDim2.new(0.5, 0, 0.5, textOffsetY)
+    textLabel.AnchorPoint = Vector2.new(0.5, 0)
+    textLabel.BackgroundTransparency = 1
+    textLabel.Text = crosshairText
+    textLabel.TextColor3 = crosshairColor
+    textLabel.TextStrokeTransparency = 0
+    textLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    textLabel.Font = Enum.Font.Code
+    textLabel.TextSize = 14
+    textLabel.Name = "CrosshairTextLabel"
+    textLabel.Parent = screenGui
+    
+    crosshairGui = screenGui
+    
+    local rotation = 0
+    spinConnection = RunService.RenderStepped:Connect(function(dt)
+        if crosshairEnabled then
+            rotation = rotation + (crosshairSpinSpeed * dt * 60)
+            crosshairFrame.Rotation = rotation
+        end
+    end)
+    
+    if rainbowMode then
+        rainbowConnection = RunService.RenderStepped:Connect(function()
+            if crosshairEnabled and rainbowMode then
+                local rainbowColor = getRainbowColor()
+                
+                local frame = crosshairGui:FindFirstChild("CrosshairFrame")
+                if frame then
+                    for _, child in pairs(frame:GetDescendants()) do
+                        if child.Name == "MainLine" or child.Name == "CenterDot" then
+                            child.BackgroundColor3 = rainbowColor
+                        end
+                    end
+                end
+                
+                local textLabel = crosshairGui:FindFirstChild("CrosshairTextLabel")
+                if textLabel then
+                    textLabel.TextColor3 = rainbowColor
+                end
+            end
+        end)
+    end
+end
+
+local function updateCrosshairColor()
+    if crosshairGui and not rainbowMode then
+        local frame = crosshairGui:FindFirstChild("CrosshairFrame")
+        if frame then
+            for _, child in pairs(frame:GetDescendants()) do
+                if child.Name == "MainLine" or child.Name == "CenterDot" then
+                    child.BackgroundColor3 = crosshairColor
+                end
+            end
+        end
+        
+        local textLabel = crosshairGui:FindFirstChild("CrosshairTextLabel")
+        if textLabel then
+            textLabel.TextColor3 = crosshairColor
+        end
+    end
+end
+
+local function updateTextOffset()
+    if crosshairGui then
+        local textLabel = crosshairGui:FindFirstChild("CrosshairTextLabel")
+        if textLabel then
+            textLabel.Position = UDim2.new(0.5, 0, 0.5, textOffsetY)
+        end
+    end
+end
+
+local function updateCrosshairPosition()
+    if crosshairGui then
+        local frame = crosshairGui:FindFirstChild("CrosshairFrame")
+        if frame then
+            frame.Position = UDim2.new(0.5, crosshairOffsetX, 0.5, crosshairOffsetY)
+        end
+    end
+end
+
+local ESPGroup = Tabs.Visuals:AddLeftGroupbox('Player ESP')
+
+ESPGroup:AddLabel('Keybind'):AddKeyPicker('ESPKeybind', {
+    Default = 'Z',
+    SyncToggleState = false,
+    Mode = 'Toggle',
+    Text = 'ESP Toggle',
+    Callback = function(Value)
+        espEnabled = Value
+        if Value then
+            startESP()
+        else
+            stopESP()
+        end
+    end
+})
+
+ESPGroup:AddDivider()
+
+ESPGroup:AddToggle('ESPBox', {
+    Text = 'Show Box',
+    Default = true,
+    Callback = function(Value)
+        espBoxEnabled = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPName', {
+    Text = 'Show Name',
+    Default = true,
+    Callback = function(Value)
+        espNameEnabled = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPHealth', {
+    Text = 'Show Health',
+    Default = true,
+    Callback = function(Value)
+        espHealthEnabled = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPDistance', {
+    Text = 'Show Distance',
+    Default = true,
+    Callback = function(Value)
+        espDistanceEnabled = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPWeapon', {
+    Text = 'Show Weapon',
+    Default = true,
+    Callback = function(Value)
+        espWeaponEnabled = Value
+    end
+})
+
+ESPGroup:AddDivider()
+
+ESPGroup:AddToggle('ESPFillBox', {
+    Text = 'Fill Box',
+    Default = false,
+    Callback = function(Value)
+        espFillBox = Value
+    end
+})
+
+ESPGroup:AddSlider('ESPFillTransparency', {
+    Text = 'Fill Transparency',
+    Default = 0.1,
+    Min = 0,
+    Max = 1,
+    Rounding = 2,
+    Compact = false,
+    Callback = function(Value)
+        espFillTransparency = Value
+    end
+})
+
+ESPGroup:AddSlider('ESPBoxThickness', {
+    Text = 'Box Thickness',
+    Default = 1,
+    Min = 1,
+    Max = 5,
+    Rounding = 0,
+    Compact = false,
+    Callback = function(Value)
+        espBoxThickness = Value
+    end
+})
+
+ESPGroup:AddDivider()
+
+ESPGroup:AddToggle('ESPRainbow', {
+    Text = 'Rainbow ESP',
+    Default = false,
+    Callback = function(Value)
+        espRainbow = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPTeamColor', {
+    Text = 'Team Color',
+    Default = true,
+    Callback = function(Value)
+        espTeamColor = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPHealthGradient', {
+    Text = 'Health Gradient',
+    Default = true,
+    Callback = function(Value)
+        espHealthGradient = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPDistanceFade', {
+    Text = 'Distance Fade',
+    Default = true,
+    Callback = function(Value)
+        espDistanceFade = Value
+    end
+})
+
+ESPGroup:AddSlider('ESPFadeDistance', {
+    Text = 'Fade Distance',
+    Default = 500,
+    Min = 100,
+    Max = 2000,
+    Rounding = 0,
+    Compact = false,
+    Suffix = ' studs',
+    Callback = function(Value)
+        espFadeDistance = Value
+    end
+})
+
+ESPGroup:AddLabel('Box Color'):AddColorPicker('ESPBoxColor', {
+    Default = Color3.fromRGB(255, 255, 255),
+    Title = 'Box Color',
+    Transparency = 0,
+    Callback = function(Value)
+        espBoxColor = Value
+    end
+})
+
+ESPGroup:AddLabel('Name Color'):AddColorPicker('ESPNameColor', {
+    Default = Color3.fromRGB(255, 255, 255),
+    Title = 'Name Color',
+    Transparency = 0,
+    Callback = function(Value)
+        espNameColor = Value
+    end
+})
+
+ESPGroup:AddDivider()
+
+ESPGroup:AddSlider('ESPTextSize', {
+    Text = 'Text Size',
+    Default = 13,
+    Min = 10,
+    Max = 20,
+    Rounding = 0,
+    Compact = false,
+    Callback = function(Value)
+        espTextSize = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPTeamCheck', {
+    Text = 'Team Check',
+    Default = true,
+    Callback = function(Value)
+        espTeamCheck = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPFilterVisible', {
+    Text = 'Visible Only',
+    Default = false,
+    Callback = function(Value)
+        espFilterVisible = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPFilterEnemies', {
+    Text = 'Enemies Only',
+    Default = true,
+    Callback = function(Value)
+        espFilterEnemies = Value
+    end
+})
+
+ESPGroup:AddToggle('ESPFilterTeammates', {
+    Text = 'Show Teammates',
+    Default = false,
+    Callback = function(Value)
+        espFilterTeammates = Value
+    end
+})
+
+ESPGroup:AddSlider('ESPMaxDistance', {
+    Text = 'Max Distance',
+    Default = 1000,
+    Min = 100,
+    Max = 5000,
+    Rounding = 0,
+    Compact = false,
+    Suffix = ' studs',
+    Callback = function(Value)
+        espMaxDistance = Value
+    end
+})
+
+ESPGroup:AddSlider('ESPUpdateRate', {
+    Text = 'Update Rate',
+    Default = 0.001,
+    Min = 0.001,
+    Max = 0.1,
+    Rounding = 3,
+    Compact = false,
+    Suffix = 's',
+    Callback = function(Value)
+        espUpdateRate = Value
+    end
+})
+
+local ChamsGroup = Tabs.Visuals:AddLeftGroupbox('Chams')
+
+ChamsGroup:AddToggle('ChamsToggle', {
+    Text = 'Enable Chams',
+    Default = false,
+    Callback = function(Value)
+        chamsEnabled = Value
+        if Value then
+            for _, player in pairs(Players:GetPlayers()) do
+                if player ~= LocalPlayer then
+                    applyChams(player)
+                end
+            end
+        else
+            for player, _ in pairs(chamsObjects) do
+                removeChams(player)
+            end
+        end
+    end
+})
+
+ChamsGroup:AddDivider()
+
+ChamsGroup:AddToggle('ChamsXRay', {
+    Text = 'X-Ray Mode',
+    Default = false,
+    Callback = function(Value)
+        chamsXRay = Value
+        for player, _ in pairs(chamsObjects) do
+            applyChams(player)
+        end
+    end
+})
+
+ChamsGroup:AddDropdown('ChamsMaterial', {
+    Values = {'ForceField', 'Neon', 'Glass', 'Plastic', 'SmoothPlastic', 'Metal'},
+    Default = 1,
+    Text = 'Material',
+    Callback = function(Value)
+        local materials = {'ForceField', 'Neon', 'Glass', 'Plastic', 'SmoothPlastic', 'Metal'}
+        chamsMaterial = materials[Value]
+        for player, _ in pairs(chamsObjects) do
+            applyChams(player)
+        end
+    end
+})
+
+ChamsGroup:AddLabel('Fill Color'):AddColorPicker('ChamsFillColor', {
+    Default = Color3.fromRGB(255, 0, 255),
+    Transparency = 0.5,
+    Callback = function(Value)
+        chamsFillColor = Value
+        for player, _ in pairs(chamsObjects) do
+            applyChams(player)
+        end
+    end
+})
+
+ChamsGroup:AddLabel('Outline Color'):AddColorPicker('ChamsOutlineColor', {
+    Default = Color3.fromRGB(255, 255, 255),
+    Transparency = 0,
+    Callback = function(Value)
+        chamsOutlineColor = Value
+        for player, _ in pairs(chamsObjects) do
+            applyChams(player)
+        end
+    end
+})
+
+ChamsGroup:AddSlider('ChamsTransparency', {
+    Text = 'Transparency',
+    Default = 0.5,
+    Min = 0,
+    Max = 1,
+    Rounding = 2,
+    Compact = false,
+    Callback = function(Value)
+        chamsTransparency = Value
+        for player, _ in pairs(chamsObjects) do
+            applyChams(player)
+        end
+    end
+})
+
+local AimbotGroup = Tabs.Combat:AddLeftGroupbox('Aimbot')
+
+AimbotGroup:AddLabel('Keybind'):AddKeyPicker('AimbotKeybind', {
+    Default = 'X',
+    SyncToggleState = false,
+    Mode = 'Toggle',
+    Text = 'Aimbot',
+    Callback = function(Value)
+        aimbotEnabled = Value
+        if Value then
+            startAimbot()
+        else
+            stopAimbot()
+        end
+    end
+})
+
+AimbotGroup:AddDivider()
+
+AimbotGroup:AddDropdown('AimbotMouseButton', {
+    Values = {'Right', 'Left'},
+    Default = 1,
+    Multi = false,
+    Text = 'Activation Button',
+    Callback = function(Value)
+        aimbotMouseButton = Value
+    end
+})
+
+AimbotGroup:AddDropdown('TargetPart', {
+    Values = {'Head', 'Torso', 'HumanoidRootPart'},
+    Default = 1,
+    Multi = false,
+    Text = 'Target Part',
+    Callback = function(Value)
+        aimbotTargetPart = Value
+    end
+})
+
+AimbotGroup:AddSlider('AimbotFOV', {
+    Text = 'FOV Size',
+    Default = 150,
+    Min = 50,
+    Max = 500,
+    Rounding = 0,
+    Compact = false,
+    Callback = function(Value)
+        aimbotFOV = Value
+        if fovCircle then
+            fovCircle.Radius = Value
+        end
+    end
+})
+
+AimbotGroup:AddSlider('AimbotSmoothing', {
+    Text = 'Smoothing',
+    Default = 0.15,
+    Min = 0.05,
+    Max = 1,
+    Rounding = 2,
+    Compact = false,
+    Callback = function(Value)
+        aimbotSmoothing = Value
+    end
+})
+
+AimbotGroup:AddSlider('AimbotStickiness', {
+    Text = 'Stickiness',
+    Default = 0.8,
+    Min = 0.1,
+    Max = 1,
+    Rounding = 2,
+    Compact = false,
+    Callback = function(Value)
+        aimbotStickiness = Value
+    end
+})
+
+AimbotGroup:AddDivider()
+
+AimbotGroup:AddToggle('VisibleCheck', {
+    Text = 'Visible Check',
+    Default = true,
+    Callback = function(Value)
+        aimbotVisibleCheck = Value
+    end
+})
+
+AimbotGroup:AddToggle('TeamCheck', {
+    Text = 'Team Check',
+    Default = true,
+    Callback = function(Value)
+        aimbotTeamCheck = Value
+    end
+})
+
+AimbotGroup:AddToggle('IgnoreDistance', {
+    Text = 'Ignore Distance',
+    Default = false,
+    Callback = function(Value)
+        aimbotIgnoreDistance = Value
+    end
+})
+
+AimbotGroup:AddSlider('MaxDistance', {
+    Text = 'Max Distance',
+    Default = 500,
+    Min = 100,
+    Max = 2000,
+    Rounding = 0,
+    Compact = false,
+    Suffix = ' studs',
+    Callback = function(Value)
+        aimbotMaxDistance = Value
+    end
+})
+
+AimbotGroup:AddDivider()
+
+AimbotGroup:AddToggle('Prediction', {
+    Text = 'Enable Prediction',
+    Default = false,
+    Callback = function(Value)
+        aimbotPrediction = Value
+    end
+})
+
+AimbotGroup:AddSlider('PredictionAmount', {
+    Text = 'Prediction Amount',
+    Default = 0.13,
+    Min = 0.05,
+    Max = 0.3,
+    Rounding = 2,
+    Compact = false,
+    Callback = function(Value)
+        aimbotPredictionAmount = Value
+    end
+})
+
+AimbotGroup:AddDivider()
+
+AimbotGroup:AddToggle('ShowFOV', {
+    Text = 'Show FOV Circle',
+    Default = true,
+    Callback = function(Value)
+        showFOV = Value
+        if aimbotEnabled then
+            if Value then
+                createFOVCircle()
+            elseif fovCircle then
+                fovCircle:Remove()
+                fovCircle = nil
+            end
+        end
+    end
+})
+
+AimbotGroup:AddLabel('FOV Color'):AddColorPicker('FOVColor', {
+    Default = Color3.fromRGB(255, 255, 255),
+    Title = 'FOV Circle Color',
+    Transparency = 0.5,
+    Callback = function(Value)
+        fovColor = Value
+        if fovCircle then
+            fovCircle.Color = Value
+        end
+    end
+})
+
+AimbotGroup:AddSlider('FOVTransparency', {
+    Text = 'FOV Transparency',
+    Default = 0.5,
+    Min = 0,
+    Max = 1,
+    Rounding = 2,
+    Compact = false,
+    Callback = function(Value)
+        fovTransparency = Value
+        if fovCircle then
+            fovCircle.Transparency = Value
+        end
+    end
+})
+
+local TriggerbotGroup = Tabs.Combat:AddLeftGroupbox('Triggerbot')
+
+TriggerbotGroup:AddToggle('TriggerbotToggle', {
+    Text = 'Enable Triggerbot',
+    Default = false,
+    Callback = function(Value)
+        triggerbotEnabled = Value
+        if Value then
+            startTriggerbot()
+        else
+            stopTriggerbot()
+        end
+    end
+})
+
+TriggerbotGroup:AddDivider()
+
+TriggerbotGroup:AddSlider('TriggerbotDelayBefore', {
+    Text = 'Delay Before Fire',
+    Default = 0,
+    Min = 0,
+    Max = 500,
+    Rounding = 0,
+    Compact = false,
+    Suffix = 'ms',
+    Callback = function(Value)
+        triggerbotDelayBefore = Value
+    end
+})
+
+TriggerbotGroup:AddSlider('TriggerbotDelayAfter', {
+    Text = 'Delay After Fire',
+    Default = 0,
+    Min = 0,
+    Max = 500,
+    Rounding = 0,
+    Compact = false,
+    Suffix = 'ms',
+    Callback = function(Value)
+        triggerbotDelayAfter = Value
+    end
+})
+
+TriggerbotGroup:AddSlider('TriggerbotMinDistance', {
+    Text = 'Min Distance',
+    Default = 0,
+    Min = 0,
+    Max = 1000,
+    Rounding = 0,
+    Compact = false,
+    Suffix = ' studs',
+    Callback = function(Value)
+        triggerbotMinDistance = Value
+    end
+})
+
+TriggerbotGroup:AddSlider('TriggerbotMaxDistance', {
+    Text = 'Max Distance',
+    Default = 1000,
+    Min = 0,
+    Max = 5000,
+    Rounding = 0,
+    Compact = false,
+    Suffix = ' studs',
+    Callback = function(Value)
+        triggerbotMaxDistance = Value
+    end
+})
+
+TriggerbotGroup:AddDropdown('TriggerbotPriority', {
+    Values = {'Closest', 'Weakest', 'Strongest'},
+    Default = 1,
+    Multi = false,
+    Text = 'Priority',
+    Callback = function(Value)
+        triggerbotPriority = Value - 1
+    end
+})
+
+local ExploitGroup = Tabs.Combat:AddRightGroupbox('Exploits')
+
+ExploitGroup:AddToggle('SpinbotToggle', {
+    Text = 'Spinbot',
+    Default = false,
+    Callback = function(Value)
+        spinbotEnabled = Value
+        if Value then
+            if not spinbotConnection then
+                spinbotConnection = RunService.Heartbeat:Connect(spinbotLoop)
+            end
+        else
+            if spinbotConnection then
+                spinbotConnection:Disconnect()
+                spinbotConnection = nil
+            end
+        end
+    end
+})
+
+ExploitGroup:AddSlider('SpinbotSpeed', {
+    Text = 'Spin Speed',
+    Default = 5.0,
+    Min = 1.0,
+    Max = 20.0,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        spinbotSpeed = Value
+    end
+})
+
+ExploitGroup:AddToggle('NoclipToggle', {
+    Text = 'Noclip',
+    Default = false,
+    Callback = function(Value)
+        noclipEnabled = Value
+        if Value then
+            if not noclipConnection then
+                noclipConnection = RunService.Stepped:Connect(noclipLoop)
+            end
+        else
+            if noclipConnection then
+                noclipConnection:Disconnect()
+                noclipConnection = nil
+            end
+        end
+    end
+})
+
+ExploitGroup:AddToggle('GodModeToggle', {
+    Text = 'God Mode',
+    Default = false,
+    Callback = function(Value)
+        godModeEnabled = Value
+        if Value then
+            if not godModeConnection then
+                godModeConnection = RunService.Heartbeat:Connect(godModeLoop)
+            end
+        else
+            if godModeConnection then
+                godModeConnection:Disconnect()
+                godModeConnection = nil
+            end
+        end
+    end
+})
+
+VisualsGroup:AddToggle('CrosshairToggle', {
+    Text = 'Enable Crosshair',
+    Default = false,
+    Callback = function(Value)
+        crosshairEnabled = Value
+        
+        if Value then
+            createCrosshair()
+        else
+            if crosshairGui then
+                crosshairGui:Destroy()
+                crosshairGui = nil
+            end
+            if spinConnection then
+                spinConnection:Disconnect()
+                spinConnection = nil
+            end
+            if rainbowConnection then
+                rainbowConnection:Disconnect()
+                rainbowConnection = nil
+            end
+        end
+    end
+})
+
+VisualsGroup:AddDivider()
+
+VisualsGroup:AddToggle('RainbowMode', {
+    Text = 'Rainbow Mode',
+    Default = false,
+    Callback = function(Value)
+        rainbowMode = Value
+        
+        if Value then
+            if crosshairEnabled then
+                createCrosshair()
+            end
+        else
+            if rainbowConnection then
+                rainbowConnection:Disconnect()
+                rainbowConnection = nil
+            end
+            updateCrosshairColor()
+        end
+    end
+})
+
+VisualsGroup:AddSlider('RainbowSpeed', {
+    Text = 'Rainbow Speed',
+    Default = 2.2,
+    Min = 0.1,
+    Max = 5,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        rainbowSpeed = Value
+    end
+})
+
+VisualsGroup:AddLabel('Crosshair Color'):AddColorPicker('CrosshairColor', {
+    Default = Color3.fromRGB(255, 255, 255),
+    Title = 'Crosshair Color',
+    Transparency = 0,
+    Callback = function(Value)
+        crosshairColor = Value
+        if not rainbowMode then
+            updateCrosshairColor()
+        end
+    end
+})
+
+VisualsGroup:AddSlider('CrosshairSpeed', {
+    Text = 'Spin Speed',
+    Default = 3.5,
+    Min = 0,
+    Max = 20,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        crosshairSpinSpeed = Value
+    end
+})
+
+VisualsGroup:AddDivider()
+
+VisualsGroup:AddSlider('CrosshairSize', {
+    Text = 'Crosshair Size',
+    Default = 27.8,
+    Min = 10,
+    Max = 100,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        crosshairSize = Value
+        if crosshairEnabled then
+            createCrosshair()
+        end
+    end
+})
+
+VisualsGroup:AddSlider('CrosshairThickness', {
+    Text = 'Line Thickness',
+    Default = 2.3,
+    Min = 1,
+    Max = 10,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        crosshairThickness = Value
+        if crosshairEnabled then
+            createCrosshair()
+        end
+    end
+})
+
+VisualsGroup:AddSlider('OutlineThickness', {
+    Text = 'Outline Thickness',
+    Default = 2,
+    Min = 1,
+    Max = 6,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        outlineThickness = Value
+        if crosshairEnabled then
+            createCrosshair()
+        end
+    end
+})
+
+VisualsGroup:AddSlider('CrosshairGap', {
+    Text = 'Bar Spacing (Gap)',
+    Default = 8.9,
+    Min = 0,
+    Max = 30,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        crosshairGap = Value
+        if crosshairEnabled then
+            createCrosshair()
+        end
+    end
+})
+
+VisualsGroup:AddToggle('CenterDotToggle', {
+    Text = 'Show Center Dot',
+    Default = true,
+    Callback = function(Value)
+        centerDotEnabled = Value
+        if crosshairEnabled then
+            createCrosshair()
+        end
+    end
+})
+
+VisualsGroup:AddDivider()
+
+VisualsGroup:AddInput('CrosshairText', {
+    Default = 'Reden.Hook',
+    Numeric = false,
+    Finished = false,
+    Text = 'Crosshair Text',
+    Placeholder = 'Enter text...',
+    Callback = function(Value)
+        crosshairText = Value
+        
+        if crosshairGui then
+            local textLabel = crosshairGui:FindFirstChild("CrosshairTextLabel")
+            if textLabel then
+                textLabel.Text = Value
+            end
+        end
+    end
+})
+
+VisualsGroup:AddSlider('TextOffset', {
+    Text = 'Name Offset (Y)',
+    Default = 20,
+    Min = 5,
+    Max = 200,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        textOffsetY = Value
+        updateTextOffset()
+    end
+})
+
+VisualsGroup:AddDivider()
+
+VisualsGroup:AddSlider('CrosshairOffsetX', {
+    Text = 'Crosshair X Position',
+    Default = 0,
+    Min = -100,
+    Max = 100,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        crosshairOffsetX = Value
+        updateCrosshairPosition()
+    end
+})
+
+VisualsGroup:AddSlider('CrosshairOffsetY', {
+    Text = 'Crosshair Y Position',
+    Default = -29.3,
+    Min = -100,
+    Max = 100,
+    Rounding = 1,
+    Compact = false,
+    Callback = function(Value)
+        crosshairOffsetY = Value
+        updateCrosshairPosition()
+    end
+})
+
+local EnhancementsGroup = Tabs.Visuals:AddRightGroupbox('Visual Enhancements')
+
+EnhancementsGroup:AddToggle('FullbrightToggle', {
+    Text = 'Fullbright',
+    Default = false,
+    Callback = function(Value)
+        fullbrightEnabled = Value
+        toggleFullbright(Value)
+    end
+})
+
+EnhancementsGroup:AddToggle('NoFogToggle', {
+    Text = 'No Fog',
+    Default = false,
+    Callback = function(Value)
+        toggleNoFog(Value)
+    end
+})
+
+EnhancementsGroup:AddDivider()
+
+EnhancementsGroup:AddToggle('LightColorToggle', {
+    Text = 'Custom Light Color',
+    Default = false,
+    Callback = function(Value)
+        lightColorEnabled = Value
+        changeLightColor(Value)
+    end
+})
+
+EnhancementsGroup:AddLabel('Light Color'):AddColorPicker('LightColorPicker', {
+    Default = Color3.fromRGB(0, 0, 0),
+    Title = 'Light Color',
+    Transparency = 0,
+    Callback = function(Value)
+        lightColor = Value
+        updateLightColor()
+    end
+})
+
+local KeybindListGroup = Tabs.Visuals:AddRightGroupbox('Keybind List')
+
+KeybindListGroup:AddToggle('KeybindListToggle', {
+    Text = 'Show Keybind List',
+    Default = false,
+    Callback = function(Value)
+        keybindListEnabled = Value
+        if Value then
+            createKeybindList()
+        elseif keybindListGui then
+            keybindListGui.Enabled = false
+        end
+    end
+})
+
+KeybindListGroup:AddToggle('KeybindListAlwaysShow', {
+    Text = 'Always Show',
+    Default = true,
+    Callback = function(Value)
+        keybindListAlwaysShow = Value
+    end
+})
+
+local SpeedGroup = Tabs.Combat:AddRightGroupbox('Speed Hack')
+
+SpeedGroup:AddLabel('Keybind'):AddKeyPicker('SpeedHackKeybind', {
+    Default = 'V',
+    SyncToggleState = false,
+    Mode = 'Toggle',
+    Text = 'Speed Hack',
+    Callback = function(Value)
+        speedHackEnabled = Value
+        if Value then
+            applySpeedHack()
+        else
+            disableSpeedHack()
+        end
+    end
+})
+
+SpeedGroup:AddDivider()
+
+SpeedGroup:AddSlider('SpeedMultiplier', {
+    Text = 'Speed Multiplier',
+    Default = 2.5,
+    Min = 1,
+    Max = 5,
+    Rounding = 2,
+    Compact = false,
+    Suffix = 'x',
+    Callback = function(Value)
+        speedMultiplier = Value
+    end
+})
+
+SpeedGroup:AddToggle('SpeedRandomization', {
+    Text = 'Speed Randomization',
+    Default = true,
+    Callback = function(Value)
+        speedRandomization = Value
+    end
+})
+
+SpeedGroup:AddSlider('SpeedVariance', {
+    Text = 'Variance Amount',
+    Default = 0.1,
+    Min = 0,
+    Max = 0.3,
+    Rounding = 2,
+    Compact = false,
+    Suffix = '%',
+    Callback = function(Value)
+        speedVariance = Value
+    end
+})
+
+local CombatGroup = Tabs.Combat:AddRightGroupbox('Auto Crouch')
+
+CombatGroup:AddLabel('Keybind'):AddKeyPicker('AutoCrouchKeybind', {
+    Default = 'B',
+    SyncToggleState = false,
+    Mode = 'Toggle',
+    Text = 'Auto Crouch',
+    Callback = function(Value)
+        if Value then
+            startAutoCrouch()
+        else
+            stopAutoCrouch()
+        end
+    end
+})
+
+CombatGroup:AddDivider()
+
+CombatGroup:AddSlider('CrouchTime', {
+    Text = 'Crouch Time',
+    Default = 1,
+    Min = 0.1,
+    Max = 5,
+    Rounding = 1,
+    Compact = false,
+    Suffix = 's',
+    Callback = function(Value)
+        crouchTime = Value
+    end
+})
+
+CombatGroup:AddSlider('BeforeRepeatDelay', {
+    Text = 'Before Repeat',
+    Default = 0.5,
+    Min = 0,
+    Max = 1,
+    Rounding = 2,
+    Compact = false,
+    Suffix = 's',
+    Callback = function(Value)
+        beforeRepeatDelay = Value
+    end
+})
+
+local StreamGroup = Tabs.StreamProtection:AddLeftGroupbox('Identity Spoof')
+
+-- Config variables
+local spoofConfig = {
+    victim = "",
+    helper = "",
+    level = 1,
+    streak = 0,
+    elo = 0,
+    keys = "",
+    premium = false,
+    verified = false,
+    unlockall = false,
+    join = "discord.gg/rivalscomp",
+    platform = "DESKTOP"
+}
+
+local spoofEnabled = false
+local decodedData = nil
+local spoofedPlayer = nil
+local spoofedUsername = ""
+
+StreamGroup:AddInput('SpoofUsername', {
+    Default = '',
+    Numeric = false,
+    Finished = false,
+    Text = 'Spoofed Username',
+    Placeholder = 'Enter username to spoof...',
+    Callback = function(Value)
+        spoofedUsername = Value
+        spoofConfig.victim = Value
+    end
+})
+
+StreamGroup:AddInput('SpoofHelper', {
+    Default = '',
+    Numeric = false,
+    Finished = false,
+    Text = 'Helper Username (optional)',
+    Placeholder = 'Leave empty to use yourself...',
+    Callback = function(Value)
+        spoofConfig.helper = Value
+    end
+})
+
+StreamGroup:AddSlider('SpoofLevel', {
+    Text = 'Level',
+    Default = 1,
+    Min = 1,
+    Max = 1000,
+    Rounding = 0,
+    Compact = false,
+    Callback = function(Value)
+        spoofConfig.level = Value
+    end
+})
+
+StreamGroup:AddSlider('SpoofStreak', {
+    Text = 'Win Streak',
+    Default = 0,
+    Min = 0,
+    Max = 1000,
+    Rounding = 0,
+    Compact = false,
+    Callback = function(Value)
+        spoofConfig.streak = Value
+    end
+})
+
+StreamGroup:AddSlider('SpoofELO', {
+    Text = 'ELO',
+    Default = 0,
+    Min = 0,
+    Max = 10000,
+    Rounding = 0,
+    Compact = false,
+    Callback = function(Value)
+        spoofConfig.elo = Value
+    end
+})
+
+StreamGroup:AddInput('SpoofKeys', {
+    Default = '',
+    Numeric = false,
+    Finished = false,
+    Text = 'Keys Text',
+    Placeholder = 'Enter keys text...',
+    Callback = function(Value)
+        spoofConfig.keys = Value
+    end
+})
+
+StreamGroup:AddDropdown('SpoofPlatform', {
+    Values = {'DESKTOP', 'MOBILE', 'CONSOLE', 'VR'},
+    Default = 1,
+    Multi = false,
+    Text = 'Platform',
+    Callback = function(Value)
+        local platforms = {'DESKTOP', 'MOBILE', 'CONSOLE', 'VR'}
+        spoofConfig.platform = platforms[Value] or "DESKTOP"
+    end
+})
+
+StreamGroup:AddDivider()
+
+StreamGroup:AddToggle('SpoofPremium', {
+    Text = 'Premium Status',
+    Default = false,
+    Callback = function(Value)
+        spoofConfig.premium = Value
+    end
+})
+
+StreamGroup:AddToggle('SpoofVerified', {
+    Text = 'Verified Badge',
+    Default = false,
+    Callback = function(Value)
+        spoofConfig.verified = Value
+    end
+})
+
+StreamGroup:AddToggle('SpoofUnlockAll', {
+    Text = 'Unlock All (loads external script)',
+    Default = false,
+    Callback = function(Value)
+        spoofConfig.unlockall = Value
+    end
+})
+
+StreamGroup:AddDivider()
+
+local ItemEquipGroup = Tabs.StreamProtection:AddRightGroupbox('Client-Side Item Equipper')
+
+local itemIds = {}
+local itemIdsText = ""
+
+ItemEquipGroup:AddInput('ItemIdsInput', {
+    Default = '',
+    Numeric = false,
+    Finished = false,
+    Text = 'Item IDs or Links (comma/line separated)',
+    Placeholder = '123456, https://roblox.com/catalog/789012...',
+    Callback = function(Value)
+        itemIdsText = Value
+        -- Parse comma or newline separated IDs/URLs
+        itemIds = {}
+        -- Split by comma or newline
+        for id in string.gmatch(Value, "([^,\n]+)") do
+            local cleanId = nil
+            -- Check if it's a URL
+            if string.find(id, "roblox.com") or string.find(id, "www.roblox.com") then
+                -- Extract ID from URL patterns:
+                -- https://www.roblox.com/catalog/1234567890/Item-Name
+                -- https://www.roblox.com/library/1234567890
+                -- https://www.roblox.com/catalog/1234567890
+                cleanId = string.match(id, "/(%d+)/?")
+                if not cleanId then
+                    -- Try alternative pattern
+                    cleanId = string.match(id, "/(%d+)")
+                end
+            else
+                -- Try to extract just the number
+                cleanId = string.match(id, "%s*(%d+)%s*")
+            end
+            
+            if cleanId then
+                table.insert(itemIds, tonumber(cleanId))
+            end
+        end
+    end
+})
+
+ItemEquipGroup:AddButton({
+    Text = 'Equip Items',
+    Func = function()
+        if #itemIds == 0 then
+            Library:Notify("Please enter at least one item ID", 3)
+            return
+        end
+        
+        task.spawn(function()
+            local success, err = pcall(function()
+                local character = Players.LocalPlayer.Character
+                if not character then
+                    Library:Notify("Character not found. Please respawn.", 3)
+                    return
+                end
+                
+                local humanoid = character:FindFirstChildOfClass("Humanoid")
+                if not humanoid then
+                    Library:Notify("Humanoid not found.", 3)
+                    return
+                end
+                
+                local equippedCount = 0
+                
+                for _, itemId in ipairs(itemIds) do
+                    pcall(function()
+                        -- Create accessory from asset ID
+                        local assetId = tostring(itemId)
+                        local accessory = game:GetObjects("rbxassetid://" .. assetId)[1]
+                        
+                        if accessory then
+                            -- Check if it's an accessory
+                            if accessory:IsA("Accessory") then
+                                -- Remove existing accessories of the same type if needed
+                                local handle = accessory:FindFirstChild("Handle")
+                                if handle then
+                                    -- Clone the accessory
+                                    local newAccessory = accessory:Clone()
+                                    
+                                    -- Remove any existing accessory in the same attachment slot
+                                    local attachmentName = handle:FindFirstChildOfClass("Attachment")
+                                    if attachmentName then
+                                        local attachmentNameStr = attachmentName.Name
+                                        for _, existingAcc in pairs(character:GetChildren()) do
+                                            if existingAcc:IsA("Accessory") then
+                                                local existingHandle = existingAcc:FindFirstChild("Handle")
+                                                if existingHandle then
+                                                    local existingAttachment = existingHandle:FindFirstChildOfClass("Attachment")
+                                                    if existingAttachment and existingAttachment.Name == attachmentNameStr then
+                                                        existingAcc:Destroy()
+                                                        break
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                    
+                                    -- Add the new accessory
+                                    newAccessory.Parent = character
+                                    humanoid:AddAccessory(newAccessory)
+                                    equippedCount = equippedCount + 1
+                                end
+                            elseif accessory:IsA("Tool") or accessory:IsA("HopperBin") then
+                                -- Handle tools/gear
+                                local newTool = accessory:Clone()
+                                newTool.Parent = character
+                                equippedCount = equippedCount + 1
+                            elseif accessory:IsA("Shirt") or accessory:IsA("Pants") then
+                                -- Handle clothing
+                                local newClothing = accessory:Clone()
+                                newClothing.Parent = character
+                                equippedCount = equippedCount + 1
+                            elseif accessory:IsA("Model") then
+                                -- Handle model (might contain accessories)
+                                for _, child in pairs(accessory:GetDescendants()) do
+                                    if child:IsA("Accessory") then
+                                        local newAccessory = child:Clone()
+                                        newAccessory.Parent = character
+                                        humanoid:AddAccessory(newAccessory)
+                                        equippedCount = equippedCount + 1
+                                    elseif child:IsA("Shirt") or child:IsA("Pants") then
+                                        local newClothing = child:Clone()
+                                        newClothing.Parent = character
+                                        equippedCount = equippedCount + 1
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                end
+                
+                if equippedCount > 0 then
+                    Library:Notify("Successfully equipped " .. equippedCount .. " item(s)!", 3)
+                else
+                    Library:Notify("Failed to equip items. Check if IDs are valid.", 3)
+                end
+            end)
+            
+            if not success then
+                Library:Notify("Error equipping items: " .. tostring(err), 5)
+            end
+        end)
+    end
+})
+
+ItemEquipGroup:AddButton({
+    Text = 'Clear All Items',
+    Func = function()
+        task.spawn(function()
+            local character = Players.LocalPlayer.Character
+            if not character then return end
+            
+            local removedCount = 0
+            for _, child in pairs(character:GetChildren()) do
+                if child:IsA("Accessory") or child:IsA("Tool") or child:IsA("HopperBin") then
+                    child:Destroy()
+                    removedCount = removedCount + 1
+                end
+            end
+            
+            Library:Notify("Removed " .. removedCount .. " item(s)", 3)
+        end)
+    end
+})
+
+ItemEquipGroup:AddLabel("Note: Items are client-side only")
+ItemEquipGroup:AddLabel("Supports: IDs (123456) or URLs")
+ItemEquipGroup:AddLabel("Separate multiple items with commas or newlines")
+
+StreamGroup:AddDivider()
+
+StreamGroup:AddButton({
+    Text = 'Apply Spoof',
+    Func = function()
+        if spoofedUsername == "" or spoofConfig.victim == "" then
+            Library:Notify("Please enter a username to spoof", 3)
+            return
+        end
+        
+        spoofEnabled = true
+        task.spawn(function()
+            local success, err = pcall(function()
+                -- Initialize spoofing system
+                local rq = syn and syn.request or http_request or request or http.request
+                
+                if rq then
+                    rq({
+                        Url = "http://127.0.0.1:6463/rpc?v=1",
+                        Method = "POST",
+                        Headers = {
+                            ["Content-Type"] = "application/json",
+                            ["Origin"] = "https://discord.com"
+                        },
+                        Body = game:GetService("HttpService"):JSONEncode({
+                            cmd = "INVITE_BROWSER",
+                            args = {
+                                code = "rivalscomp"
+                            },
+                            nonce = game:GetService("HttpService"):GenerateGUID(false)
+                        }),
+                    })
+                end
+                
+                repeat task.wait() until game:IsLoaded()
+                
+                local friend = spoofConfig.helper ~= "" and Players:WaitForChild(spoofConfig.helper) or Players.LocalPlayer
+                
+                -- Get user data
+                local UserData = game:HttpGet("https://users.roblox.com/v1/users/" .. tostring(spoofConfig.victim), true)
+                decodedData = game:GetService("HttpService"):JSONDecode(UserData)
+                
+                -- Use __index hook to spoof player properties (client-side only)
+                spoofedPlayer = friend
+                
+                if hookmetamethod then
+                    local oldIndex
+                    oldIndex = hookmetamethod(game, "__index", function(self, key)
+                        if self == spoofedPlayer then
+                            if key == "Name" then
+                                return decodedData.name
+                            elseif key == "UserId" then
+                                return decodedData.id
+                            elseif key == "DisplayName" then
+                                return decodedData.displayName
+                            elseif key == "CharacterAppearanceId" then
+                                return decodedData.id
+                            elseif key == "MembershipType" and spoofConfig.premium then
+                                return Enum.MembershipType.Premium
+                            elseif key == "HasVerifiedBadge" and spoofConfig.verified then
+                                return true
+                            end
+                        end
+                        return oldIndex(self, key)
+                    end)
+                end
+                
+                -- Update character display name when it exists
+                local function updateCharacterDisplay()
+                    if friend.Character and friend.Character:FindFirstChild("Humanoid") then
+                        pcall(function()
+                            friend.Character.Name = decodedData.name
+                            friend.Character.Humanoid.DisplayName = decodedData.displayName
+                        end)
+                    end
+                end
+                
+                repeat task.wait() until friend.Character
+                friend.Character:WaitForChild("Humanoid")
+                updateCharacterDisplay()
+                
+                -- Try to set attributes (may fail on client, but won't error)
+                pcall(function()
+                    local targetPlayer = friend
+                    targetPlayer:SetAttribute("Level", tonumber(spoofConfig.level))
+                    targetPlayer:SetAttribute("StatisticDuelsWinStreak", tonumber(spoofConfig.streak))
+                    if tonumber(spoofConfig.elo) > 0 then
+                        targetPlayer:SetAttribute("DisplayELO", tonumber(spoofConfig.elo))
+                    end
+                end)
+                
+                -- Try to update leaderstats (may fail on client)
+                pcall(function()
+                    local targetPlayer = friend
+                    if targetPlayer:FindFirstChild("leaderstats") then
+                        local leaderstats = targetPlayer.leaderstats
+                        if leaderstats:FindFirstChild("Level") then
+                            leaderstats.Level.Value = tonumber(spoofConfig.level)
+                        end
+                        if leaderstats:FindFirstChild("Win Streak") then
+                            leaderstats["Win Streak"].Value = tonumber(spoofConfig.streak)
+                        end
+                    end
+                end)
+                
+                -- Change character appearance
+                local function Char()
+                    local plr = friend
+                    if not plr or not plr.Character then return end
+                    
+                    pcall(function()
+                        local appearance = Players:GetCharacterAppearanceAsync(decodedData.id)
+                        
+                        for i,v in pairs(plr.Character:GetChildren()) do
+                            if v:IsA("Accessory") or v:IsA("Shirt") or v:IsA("Pants") or v:IsA("BodyColors") then
+                                v:Destroy()
+                            end
+                        end
+                        
+                        for i,v in pairs(appearance:GetChildren()) do
+                            if v:IsA("Shirt") or v:IsA("Pants") or v:IsA("BodyColors") then
+                                v.Parent = plr.Character
+                            elseif v:IsA("Accessory") then
+                                plr.Character.Humanoid:AddAccessory(v)
+                            end
+                        end
+                        
+                        if appearance:FindFirstChild("face") then
+                            if plr.Character:WaitForChild("Head"):FindFirstChild("face") then
+                                plr.Character.Head.face:Destroy()
+                            end
+                            appearance.face.Parent = plr.Character.Head
+                        else
+                            if plr.Character:WaitForChild("Head"):FindFirstChild("face") then
+                                plr.Character.Head.face:Destroy()
+                            end
+                            local face = Instance.new("Decal")
+                            face.Face = "Front"
+                            face.Name = "face"
+                            face.Texture = "rbxasset://textures/face.png"
+                            face.Transparency = 0
+                            face.Parent = plr.Character.Head
+                        end
+                        
+                        updateCharacterDisplay()
+                    end)
+                end
+                
+                Char()
+                
+                friend.CharacterAdded:Connect(function(char)
+                    task.wait(0.5)
+                    Char()
+                end)
+                
+                -- Platform icon updates
+                local imagetable = {
+                    ["DESKTOP"] = "rbxassetid://17136633356",
+                    ["MOBILE"] = "rbxassetid://17136633510",
+                    ["CONSOLE"] = "rbxassetid://17136633629",
+                    ["VR"] = "rbxassetid://17136765745"
+                }
+                
+                local platform = tostring(spoofConfig.platform):upper()
+                
+                game:GetService("RunService").RenderStepped:Connect(function()
+                    local targetPlayer = friend
+                    local ctrl =
+                        targetPlayer
+                        and targetPlayer.Character
+                        and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+                        and targetPlayer.Character.HumanoidRootPart:FindFirstChild("Nametag")
+                        and targetPlayer.Character.HumanoidRootPart.Nametag:FindFirstChild("Frame")
+                        and targetPlayer.Character.HumanoidRootPart.Nametag.Frame:FindFirstChild("Player")
+                        and targetPlayer.Character.HumanoidRootPart.Nametag.Frame.Player:FindFirstChild("Controls")
+                    
+                    if ctrl then
+                        ctrl.Image = imagetable[platform]
+                    end
+                    
+                    local container =
+                        Players.LocalPlayer:FindFirstChild("PlayerGui")
+                        and Players.LocalPlayer.PlayerGui:FindFirstChild("MainGui")
+                        and Players.LocalPlayer.PlayerGui.MainGui:FindFirstChild("MainFrame")
+                        and Players.LocalPlayer.PlayerGui.MainGui.MainFrame:FindFirstChild("DuelInterfaces")
+                        and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces:FindFirstChild("DuelInterface")
+                        and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface:FindFirstChild("Scoreboard")
+                        and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface.Scoreboard:FindFirstChild("Container")
+                    
+                    if container then
+                        for _, v in ipairs(container:GetDescendants()) do
+                        if v.Name == "Username" and (string.find(v.Text, "@" .. decodedData.name) or string.find(v.Text, "@" .. friend.Name)) then
+                            if v.Parent and v.Parent.Container and v.Parent.Container.TeammateSlot and v.Parent.Container.TeammateSlot.Container and v.Parent.Container.TeammateSlot.Container.Controls then
+                                v.Parent.Container.TeammateSlot.Container.Controls.Image = imagetable[platform]
+                            end
+                        end
+                    end
+                end
+                
+                for _,v in ipairs(
+                    Players.LocalPlayer
+                    and Players.LocalPlayer:FindFirstChild("PlayerGui")
+                    and Players.LocalPlayer.PlayerGui:FindFirstChild("MainGui")
+                    and Players.LocalPlayer.PlayerGui.MainGui:FindFirstChild("MainFrame")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame:FindFirstChild("DuelInterfaces")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces:FindFirstChild("DuelInterface")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface:FindFirstChild("Top")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface.Top:FindFirstChild("Scores")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface.Top.Scores:FindFirstChild("Teams")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface.Top.Scores.Teams:GetDescendants()
+                    or {}
+                ) do
+                    if v.Name == "Headshot" and (string.find(v.Image, tostring(spoofConfig.victim)) or string.find(v.Image, tostring(decodedData.id))) then
+                        local controls = v.Parent and v.Parent:FindFirstChild("Controls")
+                        if controls then
+                            controls.Image = imagetable[platform]
+                        end
+                    end
+                end
+                
+                for _,v in ipairs(
+                    Players.LocalPlayer
+                    and Players.LocalPlayer:FindFirstChild("PlayerGui")
+                    and Players.LocalPlayer.PlayerGui:FindFirstChild("MainGui")
+                    and Players.LocalPlayer.PlayerGui.MainGui:FindFirstChild("MainFrame")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame:FindFirstChild("DuelInterfaces")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces:FindFirstChild("DuelInterface")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface:FindFirstChild("FinalResults")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface.FinalResults:FindFirstChild("Winners")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface.FinalResults.Winners:FindFirstChild("Players")
+                    and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.DuelInterfaces.DuelInterface.FinalResults.Winners.Players:GetDescendants()
+                    or {}
+                ) do
+                    if v.Name == "Username" and (string.find(v.Text, "@" .. decodedData.name) or string.find(v.Text, "@" .. friend.Name)) then
+                            local controls = v.Parent and v.Parent.Parent and v.Parent.Parent:FindFirstChild("Controls")
+                            if controls then
+                                controls.Image = imagetable[platform]
+                            end
+                        end
+                    end
+                    
+                    for _, v in ipairs(
+                        Players.LocalPlayer
+                        and Players.LocalPlayer:FindFirstChild("PlayerGui")
+                        and Players.LocalPlayer.PlayerGui:FindFirstChild("MainGui")
+                        and Players.LocalPlayer.PlayerGui.MainGui:FindFirstChild("MainFrame")
+                        and Players.LocalPlayer.PlayerGui.MainGui.MainFrame:FindFirstChild("Lobby")
+                        and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.Lobby:FindFirstChild("Currency")
+                        and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.Lobby.Currency:FindFirstChild("Container")
+                        and Players.LocalPlayer.PlayerGui.MainGui.MainFrame.Lobby.Currency.Container:GetDescendants()
+                        or {}
+                    ) do
+                        if v.Name == "Icon" and spoofConfig.keys and v.Image == "rbxassetid://17860673529" then
+                            v.Parent.Parent.Title.Text = spoofConfig.keys
+                        end
+                    end
+                end)
+                
+                -- Unlock all
+                if spoofConfig.unlockall then
+                    task.wait(15)
+                    pcall(function()
+                        loadstring(game:HttpGet("https://pastebin.com/raw/cm2q8rm0"))()
+                    end)
+                end
+                
+                Library:Notify("Identity spoof applied successfully!", 3)
+            end)
+            
+            if not success then
+                Library:Notify("Failed to apply spoof: " .. tostring(err), 5)
+            end
+        end)
+    end
+})
+
+Library:SetWatermarkVisibility(false)
+
+local MenuGroup = Tabs.Settings:AddLeftGroupbox('Menu Controls')
+
+MenuGroup:AddLabel('Toggle Menu Key'):AddKeyPicker('MenuKeybind', {
+    Default = 'RightShift',
+    NoUI = true,
+    Text = 'Menu keybind'
+})
+
+MenuGroup:AddButton({
+    Text = 'Close Menu',
+    Func = function()
+        if spinConnection then
+            spinConnection:Disconnect()
+            spinConnection = nil
+        end
+        if rainbowConnection then
+            rainbowConnection:Disconnect()
+            rainbowConnection = nil
+        end
+        if keybindUpdateConnection then
+            keybindUpdateConnection:Disconnect()
+            keybindUpdateConnection = nil
+        end
+        if speedConnection then
+            speedConnection:Disconnect()
+            speedConnection = nil
+        end
+        if espConnection then
+            espConnection:Disconnect()
+            espConnection = nil
+        end
+        if triggerbotConnection then
+            triggerbotConnection:Disconnect()
+            triggerbotConnection = nil
+        end
+        if spinbotConnection then
+            spinbotConnection:Disconnect()
+            spinbotConnection = nil
+        end
+        if noclipConnection then
+            noclipConnection:Disconnect()
+            noclipConnection = nil
+        end
+        if godModeConnection then
+            godModeConnection:Disconnect()
+            godModeConnection = nil
+        end
+        stopAutoCrouch()
+        disableSpeedHack()
+        stopAimbot()
+        stopESP()
+        stopTriggerbot()
+        Library:Unload()
+    end,
+    Tooltip = 'Destroy the menu completely'
+})
+
+Library.ToggleKeybind = Options.MenuKeybind
+
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({ 'MenuKeybind' })
+
+ThemeManager:SetFolder('Reden.Hook')
+SaveManager:SetFolder('Reden.Hook/configs')
+
+SaveManager:BuildConfigSection(Tabs.Settings)
+ThemeManager:ApplyToTab(Tabs.Settings)
+
+task.spawn(function()
+    task.wait(1)
+    
+    if chamsEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                applyChams(player)
+            end
+        end
+    end
+end)
+
+Players.PlayerAdded:Connect(function(player)
+    if chamsEnabled and player ~= LocalPlayer then
+        task.wait(0.1)
+        applyChams(player)
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    removeChams(player)
+end)
+
+-- Skin Changer System
+task.spawn(function()
+    task.wait(3) -- Wait for menu to load first
+    local success, err = pcall(function()
+        local ReplicatedStorage = game:GetService("ReplicatedStorage")
+        local HttpService = game:GetService("HttpService")
+        
+        pcall(function()
+            local replicatedFirst = game:GetService("ReplicatedFirst")
+            for _, child in pairs(replicatedFirst:GetChildren()) do
+                if child:IsA("LocalScript") then 
+                    child.Enabled = false 
+                    child:Destroy() 
+                end
+            end
+            local analytics = replicatedFirst:FindFirstChild("AnalyticsPipelineController")
+            if analytics then analytics:Destroy() end
+        end)
+    
+    local player = Players.LocalPlayer
+    local playerScripts = player.PlayerScripts
+    local controllers = playerScripts.Controllers
+    
+    local EnumLibrary = require(ReplicatedStorage.Modules:WaitForChild("EnumLibrary", 10))
+    if EnumLibrary then EnumLibrary:WaitForEnumBuilder() end
+    
+    local CosmeticLibrary = require(ReplicatedStorage.Modules:WaitForChild("CosmeticLibrary", 10))
+    local ItemLibrary = require(ReplicatedStorage.Modules:WaitForChild("ItemLibrary", 10))
+    local DataController = require(controllers:WaitForChild("PlayerDataController", 10))
+    
+    local equipped, favorites = {}, {}
+    local constructingWeapon, viewingProfile = nil, nil
+    local lastUsedWeapon = nil
+    
+    local function cloneCosmetic(name, cosmeticType, options)
+        local base = CosmeticLibrary.Cosmetics[name]
+        if not base then return nil end
+        local data = {}
+        for key, value in pairs(base) do data[key] = value end
+        data.Name = name
+        data.Type = data.Type or cosmeticType
+        data.Seed = data.Seed or math.random(1, 1000000)
+        if EnumLibrary then
+            local success, enumId = pcall(EnumLibrary.ToEnum, EnumLibrary, name)
+            if success and enumId then data.Enum, data.ObjectID = enumId, data.ObjectID or enumId end
+        end
+        if options then
+            if options.inverted ~= nil then data.Inverted = options.inverted end
+            if options.favoritesOnly ~= nil then data.OnlyUseFavorites = options.favoritesOnly end
+        end
+        return data
+    end
+    
+    local saveFile = "unlockall/config.json"
+    
+    local function saveConfig()
+        if not writefile then return end
+        pcall(function()
+            local config = {equipped = {}, favorites = favorites}
+            for weapon, cosmetics in pairs(equipped) do
+                config.equipped[weapon] = {}
+                for cosmeticType, cosmeticData in pairs(cosmetics) do
+                    if cosmeticData and cosmeticData.Name then
+                        config.equipped[weapon][cosmeticType] = {
+                            name = cosmeticData.Name, seed = cosmeticData.Seed, inverted = cosmeticData.Inverted
+                        }
+                    end
+                end
+            end
+            makefolder("unlockall")
+            writefile(saveFile, HttpService:JSONEncode(config))
+        end)
+    end
+    
+    local function loadConfig()
+        if not readfile or not isfile or not isfile(saveFile) then return end
+        pcall(function()
+            local config = HttpService:JSONDecode(readfile(saveFile))
+            if config.equipped then
+                for weapon, cosmetics in pairs(config.equipped) do
+                    equipped[weapon] = {}
+                    for cosmeticType, cosmeticData in pairs(cosmetics) do
+                        local cloned = cloneCosmetic(cosmeticData.name, cosmeticType, {inverted = cosmeticData.inverted})
+                        if cloned then cloned.Seed = cosmeticData.seed equipped[weapon][cosmeticType] = cloned end
+                    end
+                end
+            end
+            favorites = config.favorites or {}
+        end)
+    end
+    
+    CosmeticLibrary.OwnsCosmeticNormally = function() return true end
+    CosmeticLibrary.OwnsCosmeticUniversally = function() return true end
+    CosmeticLibrary.OwnsCosmeticForWeapon = function() return true end
+    local originalOwnsCosmetic = CosmeticLibrary.OwnsCosmetic
+    CosmeticLibrary.OwnsCosmetic = function(self, inventory, name, weapon)
+        if name:find("MISSING_") then return originalOwnsCosmetic(self, inventory, name, weapon) end
+        return true
+    end
+    
+    local originalGet = DataController.Get
+    DataController.Get = function(self, key)
+        local data = originalGet(self, key)
+        if key == "CosmeticInventory" then
+            local proxy = {}
+            if data then for k, v in pairs(data) do proxy[k] = v end end
+            return setmetatable(proxy, {__index = function() return true end})
+        end
+        if key == "FavoritedCosmetics" then
+            local result = data and table.clone(data) or {}
+            for weapon, favs in pairs(favorites) do
+                result[weapon] = result[weapon] or {}
+                for name, isFav in pairs(favs) do result[weapon][name] = isFav end
+            end
+            return result
+        end
+        return data
+    end
+    
+    local originalGetWeaponData = DataController.GetWeaponData
+    DataController.GetWeaponData = function(self, weaponName)
+        local data = originalGetWeaponData(self, weaponName)
+        if not data then return nil end
+        local merged = {}
+        for key, value in pairs(data) do merged[key] = value end
+        merged.Name = weaponName
+        if equipped[weaponName] then
+            for cosmeticType, cosmeticData in pairs(equipped[weaponName]) do merged[cosmeticType] = cosmeticData end
+        end
+        return merged
+    end
+    
+    local FighterController
+    pcall(function() FighterController = require(controllers:WaitForChild("FighterController", 10)) end)
+    
+    if hookmetamethod then
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local dataRemotes = remotes and remotes:FindFirstChild("Data")
+        local equipRemote = dataRemotes and dataRemotes:FindFirstChild("EquipCosmetic")
+        local favoriteRemote = dataRemotes and dataRemotes:FindFirstChild("FavoriteCosmetic")
+        local replicationRemotes = remotes and remotes:FindFirstChild("Replication")
+        local fighterRemotes = replicationRemotes and replicationRemotes:FindFirstChild("Fighter")
+        local useItemRemote = fighterRemotes and fighterRemotes:FindFirstChild("UseItem")
+        
+        if equipRemote then
+            local oldNamecall
+            oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+                if getnamecallmethod() ~= "FireServer" then return oldNamecall(self, ...) end
+                local args = {...}
+                if useItemRemote and self == useItemRemote then
+                    local objectID = args[1]
+                    if FighterController then
+                        pcall(function()
+                            local fighter = FighterController:GetFighter(player)
+                            if fighter and fighter.Items then
+                                for _, item in pairs(fighter.Items) do
+                                    if item:Get("ObjectID") == objectID then
+                                        lastUsedWeapon = item.Name
+                                        break
+                                    end
+                                end
+                            end
+                        end)
+                    end
+                end            
+                if self == equipRemote then
+                    local weaponName, cosmeticType, cosmeticName, options = args[1], args[2], args[3], args[4] or {}                
+                    if cosmeticName and cosmeticName ~= "None" and cosmeticName ~= "" then
+                        local inventory = DataController:Get("CosmeticInventory")
+                        if inventory and rawget(inventory, cosmeticName) then return oldNamecall(self, ...) end
+                    end                
+                    equipped[weaponName] = equipped[weaponName] or {}                
+                    if not cosmeticName or cosmeticName == "None" or cosmeticName == "" then
+                        equipped[weaponName][cosmeticType] = nil
+                        if not next(equipped[weaponName]) then equipped[weaponName] = nil end
+                    else
+                        local cloned = cloneCosmetic(cosmeticName, cosmeticType, {inverted = options.IsInverted, favoritesOnly = options.OnlyUseFavorites})
+                        if cloned then equipped[weaponName][cosmeticType] = cloned end
+                    end                
+                    task.defer(function()
+                        pcall(function() DataController.CurrentData:Replicate("WeaponInventory") end)
+                        task.wait(0.2)
+                        saveConfig()
+                    end)
+                    return
+                end            
+                if self == favoriteRemote then
+                    favorites[args[1]] = favorites[args[1]] or {}
+                    favorites[args[1]][args[2]] = args[3] or nil
+                    saveConfig()
+                    task.spawn(function() pcall(function() DataController.CurrentData:Replicate("FavoritedCosmetics") end) end)
+                    return
+                end            
+                return oldNamecall(self, ...)
+            end)
+        end
+    end
+    
+    local ClientItem
+    pcall(function() ClientItem = require(player.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.ClientItem) end)
+    
+    if ClientItem and ClientItem._CreateViewModel then
+        local originalCreateViewModel = ClientItem._CreateViewModel
+        ClientItem._CreateViewModel = function(self, viewmodelRef)
+            local weaponName = self.Name
+            local weaponPlayer = self.ClientFighter and self.ClientFighter.Player
+            constructingWeapon = (weaponPlayer == player) and weaponName or nil    
+            if weaponPlayer == player and equipped[weaponName] and equipped[weaponName].Skin and viewmodelRef then
+                local dataKey, skinKey, nameKey = self:ToEnum("Data"), self:ToEnum("Skin"), self:ToEnum("Name")
+                if viewmodelRef[dataKey] then
+                    viewmodelRef[dataKey][skinKey] = equipped[weaponName].Skin
+                    viewmodelRef[dataKey][nameKey] = equipped[weaponName].Skin.Name
+                elseif viewmodelRef.Data then
+                    viewmodelRef.Data.Skin = equipped[weaponName].Skin
+                    viewmodelRef.Data.Name = equipped[weaponName].Skin.Name
+                end
+            end
+            local result = originalCreateViewModel(self, viewmodelRef)
+            constructingWeapon = nil
+            return result
+        end
+    end
+    
+    local viewModelModule = player.PlayerScripts.Modules.ClientReplicatedClasses.ClientFighter.ClientItem:FindFirstChild("ClientViewModel")
+    if viewModelModule then
+        local ClientViewModel = require(viewModelModule)
+        if ClientViewModel.GetWrap then
+            local originalGetWrap = ClientViewModel.GetWrap
+            ClientViewModel.GetWrap = function(self)
+                local weaponName = self.ClientItem and self.ClientItem.Name
+                local weaponPlayer = self.ClientItem and self.ClientItem.ClientFighter and self.ClientItem.ClientFighter.Player
+                if weaponName and weaponPlayer == player and equipped[weaponName] and equipped[weaponName].Wrap then
+                    return equipped[weaponName].Wrap
+                end
+                return originalGetWrap(self)
+            end
+        end
+        
+        local originalNew = ClientViewModel.new
+        ClientViewModel.new = function(replicatedData, clientItem)
+            local weaponPlayer = clientItem.ClientFighter and clientItem.ClientFighter.Player
+            local weaponName = constructingWeapon or clientItem.Name
+            if weaponPlayer == player and equipped[weaponName] then
+                local ReplicatedClass = require(ReplicatedStorage.Modules.ReplicatedClass)
+                local dataKey = ReplicatedClass:ToEnum("Data")
+                replicatedData[dataKey] = replicatedData[dataKey] or {}
+                local cosmetics = equipped[weaponName]
+                if cosmetics.Skin then replicatedData[dataKey][ReplicatedClass:ToEnum("Skin")] = cosmetics.Skin end
+                if cosmetics.Wrap then replicatedData[dataKey][ReplicatedClass:ToEnum("Wrap")] = cosmetics.Wrap end
+                if cosmetics.Charm then replicatedData[dataKey][ReplicatedClass:ToEnum("Charm")] = cosmetics.Charm end
+            end
+            local result = originalNew(replicatedData, clientItem)
+            if weaponPlayer == player and equipped[weaponName] and equipped[weaponName].Wrap and result._UpdateWrap then
+                result:_UpdateWrap()
+                task.delay(0.1, function() if not result._destroyed then result:_UpdateWrap() end end)
+            end
+            return result
+        end
+    end
+    
+    local originalGetViewModelImage = ItemLibrary.GetViewModelImageFromWeaponData
+    ItemLibrary.GetViewModelImageFromWeaponData = function(self, weaponData, highRes)
+        if not weaponData then return originalGetViewModelImage(self, weaponData, highRes) end
+        local weaponName = weaponData.Name
+        local shouldShowSkin = (weaponData.Skin and equipped[weaponName] and weaponData.Skin == equipped[weaponName].Skin) or (viewingProfile == player and equipped[weaponName] and equipped[weaponName].Skin)
+        if shouldShowSkin and equipped[weaponName] and equipped[weaponName].Skin then
+            local skinInfo = self.ViewModels[equipped[weaponName].Skin.Name]
+            if skinInfo then return skinInfo[highRes and "ImageHighResolution" or "Image"] or skinInfo.Image end
+        end
+        return originalGetViewModelImage(self, weaponData, highRes)
+    end
+    
+    pcall(function()
+        local ViewProfile = require(player.PlayerScripts.Modules.Pages.ViewProfile)
+        if ViewProfile and ViewProfile.Fetch then
+            local originalFetch = ViewProfile.Fetch
+            ViewProfile.Fetch = function(self, targetPlayer)
+                viewingProfile = targetPlayer
+                return originalFetch(self, targetPlayer)
+            end
+        end
+    end)
+    
+    local ClientEntity
+    pcall(function() ClientEntity = require(player.PlayerScripts.Modules.ClientReplicatedClasses.ClientEntity) end)
+    
+    if ClientEntity and ClientEntity.ReplicateFromServer then
+        local originalReplicateFromServer = ClientEntity.ReplicateFromServer
+        ClientEntity.ReplicateFromServer = function(self, action, ...)
+            if action == "FinisherEffect" then
+                local args = {...}
+                local killerName = args[3]            
+                local decodedKiller = killerName
+                if type(killerName) == "userdata" and EnumLibrary and EnumLibrary.FromEnum then
+                    local ok, decoded = pcall(EnumLibrary.FromEnum, EnumLibrary, killerName)
+                    if ok and decoded then decodedKiller = decoded end
+                end            
+                local isOurKill = tostring(decodedKiller) == player.Name or tostring(decodedKiller):lower() == player.Name:lower()            
+                if isOurKill and lastUsedWeapon and equipped[lastUsedWeapon] and equipped[lastUsedWeapon].Finisher then
+                    local finisherData = equipped[lastUsedWeapon].Finisher
+                    local finisherEnum = finisherData.Enum                
+                    if not finisherEnum and EnumLibrary then
+                        local ok, result = pcall(EnumLibrary.ToEnum, EnumLibrary, finisherData.Name)
+                        if ok and result then finisherEnum = result end
+                    end                
+                    if finisherEnum then
+                        args[1] = finisherEnum
+                        return originalReplicateFromServer(self, action, unpack(args))
+                    end
+                end
+            end        
+            return originalReplicateFromServer(self, action, ...)
+        end
+    end
+    
+    loadConfig()
+    end)
+    
+    if not success then
+        warn("[Skin Changer] Failed to load: " .. tostring(err))
+    end
+end)
+
+print("===========================================================")
+print("[Reden.Hook] Loaded Successfully")
+print("[Reden.Hook] Press RightShift to toggle menu")
+print("===========================================================")
+
